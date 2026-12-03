@@ -24,11 +24,11 @@ else to run.
 [Quick start](#quick-start) •
 [FAQ](#faq) •
 [Documentation](https://firsttris.github.io/schwarm/) •
-[Development](#development)
+[Development](#development) •
+[Deutsch](README.de.md)
 
 🖼️ **[Tour in pictures](https://firsttris.github.io/schwarm/screenshots.html)**: list, details, adding, search, RSS and settings, on the desktop and the phone
 
-<sub>Deutsch: eine ruhige, moderne Weboberfläche für qBittorrent, für Computer und Handy, auf Deutsch und Englisch. **[Zur deutschen Fassung](README.de.md)**</sub>
 
 </div>
 

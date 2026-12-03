@@ -24,11 +24,11 @@ Server, kein Container, nichts extra.
 [Schnellstart](#schnellstart) •
 [FAQ](#faq) •
 [Dokumentation](https://firsttris.github.io/schwarm/) •
-[Entwicklung](#entwicklung)
+[Entwicklung](#entwicklung) •
+[English](README.md)
 
 🖼️ **[Rundgang in Bildern](https://firsttris.github.io/schwarm/screenshots.html)**: Liste, Details, Hinzufügen, Suche, RSS und Einstellungen, auf Computer und Handy
 
-<sub>English: a calm, modern web UI for qBittorrent, for the desktop and the phone, in German and English. **[English version](README.md)**</sub>
 
 </div>
 
@@ -125,7 +125,7 @@ Such dir den Weg aus, der zu deinem qBittorrent passt:
   jedem Start ein und aktualisiert es. Das Image gibt es auch unter `ghcr.io/firsttris/schwarm`.
 - **Von Hand:** `schwarm-vX.Y.Z.zip` aus dem [neuesten Release](https://github.com/firsttris/schwarm/releases/latest)
   laden, dort entpacken, wo qBittorrent es lesen kann, dann **Optionen → Web UI → Alternative Web UI
-  verwenden** mit dem Pfad zum Ordner `schwarm`. Siehe [By hand](https://firsttris.github.io/schwarm/install.html#by-hand).
+  verwenden** mit dem Pfad zum Ordner `schwarm`. Siehe [Von Hand](https://firsttris.github.io/schwarm/install.html#by-hand).
 - **Andere Docker-Images** (z. B. `hotio/qbittorrent`): ins Config-Volume entpacken, z. B. nach
   `/config/schwarm`, und diesen Pfad als alternative Weboberfläche eintragen:
 
@@ -138,7 +138,7 @@ Such dir den Weg aus, der zu deinem qBittorrent passt:
 Danach die Weboberfläche neu laden und wie gewohnt anmelden: Schwarm nutzt die Anmeldung von
 qBittorrent. Zurück geht es, indem du die Zeile der Docker-Mod wieder herausnimmst oder den Haken bei
 „Alternative Web UI verwenden“ entfernst. Am Handy kannst du es zum Startbildschirm hinzufügen
-([As an app](https://firsttris.github.io/schwarm/install.html#as-an-app)).
+([Als App](https://firsttris.github.io/schwarm/install.html#as-an-app)).
 
 > [!IMPORTANT]
 > Der Pfad der alternativen Weboberfläche ist der Ordner `schwarm`, der `public/` **enthält**, nicht
@@ -192,9 +192,9 @@ den Einstellungen, damit man sie nicht aus Versehen ändert.
 ## Dokumentation
 
 Alles im Detail, mit Suche (englisch): **https://firsttris.github.io/schwarm/**. Zum Einstieg
-[Install](https://firsttris.github.io/schwarm/install.html) und die
-[Features](https://firsttris.github.io/schwarm/guide.html); alle Bilder unter
-[Screenshots](https://firsttris.github.io/schwarm/screenshots.html), Fragen in der
+[Installation](https://firsttris.github.io/schwarm/install.html) und die
+[Funktionen](https://firsttris.github.io/schwarm/guide.html); alle Bilder unter
+[Bilder](https://firsttris.github.io/schwarm/screenshots.html), Fragen in der
 [FAQ](https://firsttris.github.io/schwarm/faq.html).
 
 ## Entwicklung
@@ -216,7 +216,7 @@ bun run dev   # Vite auf http://localhost:5173 mit einem Schein-qBittorrent (dev
 
 `MOCK_AUTH=1 bun run dev` fragt nach einer Anmeldung (admin / adminadmin). Die Prüfungen sind
 `bun run typecheck && bun run lint && bun run test && bun run build && bun run e2e`; Stack, Releases und
-die Doku-Seite stehen unter [Development](https://firsttris.github.io/schwarm/development.html), die
+die Doku-Seite stehen unter [Entwicklung](https://firsttris.github.io/schwarm/development.html), die
 Vorgaben von qBittorrent in der [Spezifikation](https://firsttris.github.io/schwarm/spec.html).
 
 | Ordner | Inhalt |
