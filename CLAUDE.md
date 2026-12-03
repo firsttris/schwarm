@@ -31,8 +31,7 @@ Update what the change affects, in the same pull request, and only that:
 - the tests for what changed (Vitest next to the code for logic, Playwright in `e2e/` for what a user
   does, desktop and `@phone`, against the mock qBittorrent API);
 - `docs/features.md` when a feature lands or moves;
-- both READMEs (`README.md` English, `README.de.md` German) when a feature a user sees is added,
-  changed or removed;
+- the README (English) when a feature a user sees is added, changed or removed;
 - the screenshots after a change to the look, then look at the new pictures.
 
 ## Checks
