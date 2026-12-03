@@ -116,7 +116,7 @@ Each milestone is one pull request with tests and screenshots (desktop and `@pho
 1. **Base and torrent list**
    - Repository setup: Bun, Vite, TypeScript, Biome, Tailwind 4, shadcn components, Paraglide,
      Vitest, Playwright, CI (`.github/workflows/ci.yml`: typecheck, lint, test, build, e2e) and the
-     release workflow that attaches the ZIP; README (English) and `README.de.md` from the template in
+     release workflow that attaches the ZIP; README (English) from the template in
      `firsttris/workflows`.
    - A **mock qBittorrent API** for development and the E2E tests (MSW or a small Bun server under
      `dev/`), seeded with the torrents from the mockup, including `sync/maindata` deltas.

@@ -24,8 +24,7 @@ else to run.
 [Quick start](#quick-start) •
 [FAQ](#faq) •
 [Documentation](https://firsttris.github.io/schwarm/) •
-[Development](#development) •
-[Deutsch](README.de.md)
+[Development](#development)
 
 🖼️ **[Tour in pictures](https://firsttris.github.io/schwarm/screenshots.html)**: list, details, adding, search, RSS and settings, on the desktop and the phone
 
@@ -237,11 +236,11 @@ and what you did. Please run the checks above before opening a pull request.
 
 ⭐ **Like Schwarm?** A [star on GitHub](https://github.com/firsttris/schwarm) helps others find it.
 
-[Report a bug](https://github.com/firsttris/schwarm/issues/new) &nbsp;·&nbsp; [Request a feature](https://github.com/firsttris/schwarm/issues/new) &nbsp;·&nbsp; [Documentation](https://firsttris.github.io/schwarm/) &nbsp;·&nbsp; [Deutsch](README.de.md)
+[Report a bug](https://github.com/firsttris/schwarm/issues/new) &nbsp;·&nbsp; [Request a feature](https://github.com/firsttris/schwarm/issues/new) &nbsp;·&nbsp; [Documentation](https://firsttris.github.io/schwarm/)
 
 More open-source apps for your own server: **[Spielstand](https://github.com/firsttris/spielstand)** (game save sync), **[Windfenster](https://github.com/firsttris/windfenster)** (wind forecast), **[Haben](https://github.com/Speicherstadt/haben)** (bookkeeping)
 
-<sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors · <a href="README.de.md">Deutsche Version</a><br>
+<sub>License: <a href="LICENSE">AGPL-3.0</a> · © Tristan Teufel and contributors<br>
 Changed versions you pass on or run for others must offer their source code under the AGPL; a commercial license without these obligations is available via <a href="https://teufel-it.de">teufel-it.de</a>.<br>
 Schwarm is not affiliated with the qBittorrent project.</sub>
 
