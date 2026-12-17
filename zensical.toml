@@ -31,6 +31,8 @@ nav = [
 extra_css = ["assets/stylesheets/extra.css"]
 
 [project.theme]
+# Preview image when a link is shared, structured data on the start page (overrides/main.html)
+custom_dir = "overrides"
 language = "en"
 logo = "assets/icon.svg"
 favicon = "assets/icon.svg"

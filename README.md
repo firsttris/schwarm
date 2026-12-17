@@ -28,6 +28,9 @@ else to run.
 
 🖼️ **[Tour in pictures](https://firsttris.github.io/schwarm/screenshots.html)**: list, details, adding, search, RSS and settings, on the desktop and the phone
 
+🤖 **Let an agent set it up**: give Claude Code or another coding agent this repository and SSH access to the server qBittorrent runs on, see [Quick start](#quick-start)
+
+<sub>Deutsch: Schwarm ist eine ruhige, moderne Weboberfläche für qBittorrent, für Desktop und Handy, als statische Dateien, die qBittorrent selbst ausliefert. Die Oberfläche gibt es auf Deutsch und Englisch, die [Dokumentation](https://firsttris.github.io/schwarm/) auf Englisch.</sub>
 
 </div>
 
@@ -131,6 +134,10 @@ Pick the way that suits your qBittorrent:
     "$(curl -s https://api.github.com/repos/firsttris/schwarm/releases/latest | grep -o 'https://[^"]*schwarm-v[^"]*\.zip')" \
     && unzip -o schwarm.zip && rm schwarm.zip
   ```
+
+- **From an agent:** give Claude Code or another coding agent this repository and SSH access to the server
+  qBittorrent runs on and say: "Set up Schwarm as the alternative WebUI of my qBittorrent, following the
+  [install guide](https://firsttris.github.io/schwarm/install.html)."
 
 Then reload the web UI and log in as before: Schwarm uses qBittorrent's own login. To go back, take
 the Docker mod line out again or untick "Use alternative WebUI". On the phone, add it to the home

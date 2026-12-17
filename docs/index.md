@@ -116,7 +116,9 @@ environment:
   - DOCKER_MODS=tristanteu/schwarm:latest
 ```
 
-Any other setup: unpack the release ZIP and point qBittorrent's *alternative WebUI* at it.
+Any other setup: unpack the release ZIP and point qBittorrent's *alternative WebUI* at it. Or give
+Claude Code or another coding agent SSH access to the server qBittorrent runs on and let it follow the
+install guide.
 [Install :material-arrow-right:](install.md)
 
 ## Light, dark, German, English
