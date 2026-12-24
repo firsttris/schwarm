@@ -6,7 +6,8 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 
 ## Torrent list
 
-- **Data table**: selection, sorting, 25 columns to choose from in "View", pages, row count.
+- **Data table**: selection, sorting, 25 columns to choose from in "View"; one scrolling list, also
+  with thousands of torrents. The sorting is remembered.
 - **Filters**: status, categories (with subcategories), tags and trackers in the sidebar; a filter
   field that searches the name, the save path or the info hash, also with a regular expression;
   status and category filter buttons.
@@ -48,7 +49,8 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 
 ## Everywhere
 
-- **Phone layout** with list, full-screen details, long press for the actions and a bottom tab bar.
+- **Phone layout** with list, search, sorting, full-screen details, long press for the actions,
+  selecting several torrents, slow mode from the speeds, and a bottom tab bar.
 - **Says when the figures are old**: a banner while qBittorrent does not answer, and it recovers by
   itself.
 - **Light, dark or system**, German and English (follows the browser).

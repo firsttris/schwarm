@@ -54,7 +54,8 @@ NAS, Docker (`linuxserver/qbittorrent`), behind a VPN container such as gluetun.
   "Sequential download"), colour only where it means something (errors, connection state)
 - **Fast with thousands of torrents**: virtualised list, incremental updates from qBittorrent,
   nothing reloaded that did not change
-- **Made for the phone too**: list, full-screen details, long press for actions, bottom tab bar
+- **Made for the phone too**: search, sorting, full-screen details, long press for actions, several
+  torrents at once, bottom tab bar
 - **Nothing to run**: a folder of static files that qBittorrent serves as its alternative WebUI
 
 ## Features

@@ -162,7 +162,7 @@ export function TorrentTable({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the list (see above) */}
       <div
         ref={scrollRef}
-        className="relative max-h-[calc(100svh-268px)] min-h-[160px] overflow-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring/50"
+        className="relative max-h-[calc(100svh-256px)] min-h-[160px] overflow-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring/50"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the list takes the keyboard shortcuts
         tabIndex={0}
         onKeyDown={onKeyDown}

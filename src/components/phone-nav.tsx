@@ -1,11 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { ListIcon, RssIcon, SearchIcon, SlidersHorizontalIcon } from "lucide-react";
+import { lastSearchStore } from "@/lib/list-state";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 
 /** Bottom tab bar on the phone (docs/mockup/PhoneListe.dc.html); touch targets ≥ 44 px. */
 export function PhoneNav() {
   const { pathname } = useLocation();
+  const lastSearch = lastSearchStore.use();
   const items = [
     ["/torrents", ListIcon, m.nav_torrents()],
     ["/search", SearchIcon, m.nav_search()],
@@ -23,6 +25,7 @@ export function PhoneNav() {
           <Link
             key={to}
             to={to}
+            search={to === "/torrents" ? lastSearch : undefined}
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 pt-2 font-medium text-[11px] text-muted-foreground",

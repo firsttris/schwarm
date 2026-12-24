@@ -41,9 +41,14 @@ test("says when qBittorrent stops answering, and recovers", async ({ page }) => 
 });
 
 test("waits for qBittorrent instead of showing an empty list", async ({ page }) => {
-  await page.route("**/api/v2/**", (route) => route.abort());
+  // no answer yet
+  await page.route("**/api/v2/**", () => undefined);
   await page.goto("./");
   await expect(page.getByTestId("torrent-table")).toContainText("Torrents werden geladen");
+  // not there at all
+  await page.unroute("**/api/v2/**");
+  await page.route("**/api/v2/**", (route) => route.abort());
+  await page.reload();
   await expect(page.getByTestId("offline-banner")).toContainText("Läuft das Programm", { timeout: 10_000 });
   await expect(page.getByTestId("summary")).toHaveText("qBittorrent antwortet nicht");
   await page.unroute("**/api/v2/**");

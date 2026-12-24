@@ -1,8 +1,9 @@
 import type { Table } from "@tanstack/react-table";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { CheckIcon, ListChecksIcon } from "lucide-react";
 import { useRef } from "react";
 import type { Torrent } from "@/api/schemas";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Progress } from "@/components/ui/progress";
 import { formatBytes, formatEta, formatPercent, formatRatio, formatSpeed, percentValue } from "@/lib/format";
 import { kindLabel } from "@/lib/labels";
@@ -32,18 +33,26 @@ function statusLine(t: Torrent): { text: string; right: string; bad: boolean } {
   return { text, right, bad };
 }
 
-/** The phone list (docs/mockup/PhoneListe.dc.html): tap opens the details, long press the actions. */
+/** The phone list (docs/mockup/PhoneListe.dc.html): tap opens the details, long press the actions; selecting several works with checkboxes. */
 export function PhoneList({
   table,
   loaded,
+  selecting,
+  selected,
+  onSelect,
   onOpen,
 }: {
   table: Table<Torrent>;
   /** False until qBittorrent sent the list for the first time. */
   loaded: boolean;
+  /** With checkboxes: a tap selects instead of opening the details. */
+  selecting: boolean;
+  selected: Torrent[];
+  /** "Auswählen" in the long-press menu: starts selecting with this torrent. */
+  onSelect: (hash: string) => void;
   onOpen: (hash: string) => void;
 }) {
-  const rows = table.getPrePaginationRowModel().rows;
+  const rows = table.getRowModel().rows;
   const listRef = useRef<HTMLDivElement>(null);
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
@@ -69,7 +78,9 @@ export function PhoneList({
       data-testid="phone-list"
     >
       {items.map((item) => {
-        const t = rows[item.index]!.original;
+        const row = rows[item.index]!;
+        const t = row.original;
+        const checked = selecting && row.getIsSelected();
         const line = statusLine(t);
         return (
           <ContextMenu key={t.hash}>
@@ -78,11 +89,27 @@ export function PhoneList({
                 type="button"
                 ref={virtualizer.measureElement}
                 data-index={item.index}
-                onClick={() => onOpen(t.hash)}
-                className="absolute inset-x-0 flex flex-col gap-2 border-b px-4 py-3 text-left active:bg-muted [-webkit-touch-callout:none] [user-select:none]"
+                onClick={() => (selecting ? row.toggleSelected() : onOpen(t.hash))}
+                aria-pressed={selecting ? checked : undefined}
+                className={cn(
+                  "absolute inset-x-0 flex flex-col gap-2 border-b px-4 py-3 text-left active:bg-muted [-webkit-touch-callout:none] [user-select:none]",
+                  selecting && "pl-12",
+                  checked && "bg-muted",
+                )}
                 style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
                 data-testid="phone-row"
               >
+                {selecting && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute top-1/2 left-4 flex size-5 -translate-y-1/2 items-center justify-center rounded-md border border-input",
+                      checked && "border-primary bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {checked && <CheckIcon className="size-3.5" />}
+                  </span>
+                )}
                 <span className="flex items-baseline gap-3">
                   <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
                   <span className="font-medium text-[13px] tabular-nums">{formatPercent(t.progress)}</span>
@@ -97,7 +124,12 @@ export function PhoneList({
               </button>
             </ContextMenuTrigger>
             <ContextMenuContent className="w-64">
-              <TorrentMenuItems kit={contextKit} torrents={[t]} />
+              {!selecting && (
+                <ContextMenuItem onSelect={() => onSelect(t.hash)}>
+                  <ListChecksIcon /> {m.select()}
+                </ContextMenuItem>
+              )}
+              <TorrentMenuItems kit={contextKit} torrents={checked ? selected : [t]} />
             </ContextMenuContent>
           </ContextMenu>
         );

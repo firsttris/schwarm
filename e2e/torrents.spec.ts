@@ -62,6 +62,22 @@ test("sorts by name and keeps columns from the view menu", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "Größe" })).toBeVisible();
 });
 
+test("keeps the sorting over a reload, and the filters while visiting another page", async ({ page }) => {
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Nach Name sortieren" }).click();
+  await page.getByTestId("torrent-filter").fill("linux");
+  const count = await page.getByTestId("torrent-row").count();
+  expect(count).toBeLessThan(10);
+  const sidebar = page.locator("[data-sidebar=sidebar]");
+  await sidebar.getByRole("link", { name: "RSS" }).click();
+  await sidebar.getByRole("link", { name: "Alle" }).click();
+  await expect(page.getByTestId("torrent-filter")).toHaveValue("linux");
+  await expect(page.getByTestId("torrent-row")).toHaveCount(count);
+  await page.reload();
+  await expect(page.getByTestId("torrent-row")).toHaveCount(10);
+  await expect(page.getByTestId("torrent-row").first()).toContainText("0 A.D.");
+});
+
 test("selects rows and stops them from the toolbar", async ({ page }) => {
   await openTorrents(page);
   await row(page, "Sintel").getByRole("checkbox").click();

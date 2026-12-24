@@ -21,12 +21,12 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Copy: name, info hash v1/v2, magnet, torrent ID, comment, content path | Context menu → "Kopieren" | 1 |
 | Export .torrent | Context menu | 1 |
 | Start all / stop all, pause/resume session | Menu behind the app name in the sidebar ("Alles anhalten" / "Weitermachen") | 2 |
-| Select all, invert selection | `Ctrl+A`, header checkbox | 1 |
+| Select all, invert selection | `Ctrl+A`, header checkbox; phone: "Auswählen" in the long-press menu or "Mehrere auswählen" in the sort menu, then a bar with start, stop and all actions | 1 |
 | Status filters (all, downloading, seeding, completed, running, stopped, active, inactive, stalled, stalled up/down, checking, moving, errored) | Sidebar: the five common ones, the rest under "Mehr" | 1 |
 | Categories with subcategories | Sidebar, indented | 1 |
 | Tags and trackers as filters | Sidebar groups | 1 |
-| Filter by name, save path, info hash, regex | Filter field with options | 1 |
-| 36 columns, selectable and sortable | 6 default columns, "Ansicht" column menu | 1 |
+| Filter by name, save path, info hash, regex | Filter field with options; on the phone a search field. The sorting stays in the browser, filters last until a reload | 1 |
+| 36 columns, selectable and sortable | 6 default columns, "Ansicht" column menu; phone: sort menu. One scrolling, virtualised list without pages | 1 |
 
 ## Torrent details
 
@@ -61,7 +61,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
 | RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
 | Create, edit, delete categories and tags, remove unused | Dialog "Kategorien und Tags" from the sidebar group buttons and the app menu; deleting asks first (as for feeds, RSS rules and search plugins) | 2 |
-| Global speed limits and alternative limits (turtle), schedule | Header: speed button with a menu ("Langsamer Modus"), "Limits bearbeiten …" dialog with the schedule | 2 |
+| Global speed limits and alternative limits (turtle), schedule | Header (phone: the speeds below the title): speed button with a menu ("Langsamer Modus"), "Limits bearbeiten …" dialog with the schedule | 2 |
 | Connection status, external IP, DHT nodes, free disk space | Sidebar card; badge on the phone; a banner above every page while qBittorrent does not answer | 1 |
 | Schwarm's own: installable app (docs/spec.md: PWA) | `manifest.json` with relative start and scope, icons (`bun run icons`), `sw.js` from `sw/service-worker.js`: the page network first, hashed assets from the cache, never the API; only in a secure context | 7 |
 | Log (execution log, banned peers) | Settings → "Protokoll": messages (`log/main`, only what is new per poll) filtered by kind and text, newest first; tab "Gesperrte Peers" (`log/peers`) | 6 |
