@@ -4,7 +4,8 @@ Everything the stock WebUI of qBittorrent 5.3.0 can do (from `src/webui/www/priv
 `src/webui/api`), and where it goes in Schwarm. "Milestone" refers to [`spec.md`](spec.md).
 
 Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stock WebUI
-(`src/webui/www/private`) found missing afterwards.
+(`src/webui/www/private`) found missing afterwards, "8" what a review of the app added.
+`src/lib/features.ts` lists what needs a qBittorrent newer than 5.0; older ones do not get it offered.
 
 ## Torrent list
 
@@ -32,6 +33,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
+| Edit the comment (`torrents/setComment`) | Tab "Übersicht" → "Alle Angaben" | 8 |
 | General: ~30 fields (sizes, time active, wasted, connections, created by/on, hashes, comment …) | Tab "Übersicht": key figures, the rest collapsible | 1 |
 | Pieces bar and availability | Tab "Übersicht" below the progress | 1 |
 | Content: file tree, priority (do not download, normal, high, maximum), rename, filter | Tab "Dateien" | 1 |
@@ -59,6 +61,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Search: start/stop, filter results (size, seeds), download, open description | Page "Suche": category, sources to search (all enabled plugins or a choice, kept in the browser), filter by source, min. seeds, max. size, sorting; "Laden" opens the add dialog with the plugin as downloader | 3 |
 | Search plugins: install (URL or path), update, enable, uninstall | Settings → "Suche & RSS" | 3 |
 | RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
+| Refresh interval of one feed (`rss/setFeedRefreshInterval`) | Menu of the feed → "Wie oft aktualisieren …" | 8 |
 | RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
 | Category options: folder for unfinished downloads, share limits | "Weitere Optionen" when editing a category (`downloadPathEnabled`/`downloadPath`, `ratioLimit` … of `torrents/editCategory`) | 8 |
 | Start, stop, force start, remove all torrents of a category, tag or tracker; remove a tracker from all torrents | Context menu (phone: long press) of the entry in the sidebar | 8 |
@@ -82,4 +85,5 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Network interface, listening port | Locked with a note when the interface looks like a VPN (`tun`, `wg`, …), "Trotzdem ändern" unlocks; interfaces and addresses from `app/networkInterfaceList` / `app/networkInterfaceAddressList` | 5 |
 | WebUI API key: generate, rotate, delete (`app/rotateAPIKey`, `app/deleteAPIKey`) | Settings → "System" and "Alle Optionen": shown masked, copy, each change after a confirmation | 7 |
 | Test email for the mail notification (`app/sendTestEmail`) | "Alle Optionen" at "E-Mail, wenn ein Download fertig ist"; only with saved mail settings | 7 |
-| Schwarm's own: light/dark/system, language, list density, columns | Settings → "Oberfläche" (stored in the browser) | 1 |
+| Schwarm's own: light/dark/system, language, list density, columns, speed in the tab title, notification for finished downloads | Settings → "Oberfläche": in the browser; density, columns, title and the default category also in qBittorrent (`clientdata/load`, `clientdata/store`), so all devices share them | 1, 8 |
+| Schwarm's own: quick search | `/`, Ctrl+K or the button in the header: torrents, pages, categories, actions | 8 |

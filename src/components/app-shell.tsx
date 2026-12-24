@@ -8,6 +8,7 @@ import { confirmStore } from "@/lib/confirm";
 import { lazyNamed, WhenUsed } from "@/lib/lazy";
 import { manageStore } from "@/lib/manage";
 import { quickSearchStore, useQuickSearchKeys } from "@/lib/quick-search";
+import { useSyncedSettings } from "@/lib/synced-settings";
 import { systemStore } from "@/lib/system";
 import { ThemeSync } from "@/lib/theme";
 import { DropZone } from "./add-torrent/drop-zone";
@@ -42,6 +43,8 @@ export function AppShell() {
   const version = useVersion();
   // Start polling once qBittorrent has answered without asking for a login
   useMaindata(!loginRequired && version.isSuccess && !system.stopped);
+
+  useSyncedSettings(!loginRequired && version.isSuccess && !system.stopped);
 
   if (system.stopped) {
     return (

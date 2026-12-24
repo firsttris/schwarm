@@ -4,6 +4,7 @@ import { speedHistory, useMaindata } from "@/api/queries";
 import type { ServerState } from "@/api/schemas";
 import { SpeedChart } from "@/components/charts/speed-chart";
 import { Separator } from "@/components/ui/separator";
+import { useFeatures } from "@/lib/features";
 import { formatBytes, formatDuration, formatNumber, formatRatio, formatSpeed } from "@/lib/format";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
@@ -52,7 +53,12 @@ function Group({ title, text, children }: { title: string; text: string; childre
 export function StatisticsPage() {
   const { data } = useMaindata();
   const s: ServerState = data?.serverState ?? {};
-  const process = useQuery({ queryKey: ["processInfo"], queryFn: api.processInfo, staleTime: 60_000 });
+  const process = useQuery({
+    queryKey: ["processInfo"],
+    queryFn: api.processInfo,
+    staleTime: 60_000,
+    enabled: useFeatures()("processInfo"),
+  });
   const ratio = statNumber(s.global_ratio);
   const running = process.data ? Math.max(0, Date.now() / 1000 - process.data.launch_time) : undefined;
   const dl = s.dl_info_speed ?? 0;

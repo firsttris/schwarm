@@ -22,6 +22,12 @@ export function usePreferencesDraft() {
     [changes, query.data],
   );
 
+  /** An older qBittorrent does not have every option; the password is never sent. */
+  const known = useCallback(
+    (key: string) => !query.data || key in query.data || key === "web_ui_password",
+    [query.data],
+  );
+
   const set = useCallback(
     (key: string, next: unknown) =>
       draftStore.set((prev) => {
@@ -50,5 +56,5 @@ export function usePreferencesDraft() {
     }
   }, [queryClient]);
 
-  return { query, changes, count: Object.keys(changes).length, value, set, discard, save };
+  return { query, changes, count: Object.keys(changes).length, value, known, set, discard, save };
 }

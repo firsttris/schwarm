@@ -14,6 +14,8 @@ export interface MockFeed {
   kind: "feed";
   uid: string;
   url: string;
+  /** Seconds. */
+  refreshInterval?: number;
   title: string;
   hasError?: boolean;
   articles: MockArticle[];

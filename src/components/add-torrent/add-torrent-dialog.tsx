@@ -31,6 +31,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { addDialogStore, defaultCategoryStore } from "@/lib/add-dialog";
 import { categorySavePath } from "@/lib/categories";
+import { useFeatures } from "@/lib/features";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
@@ -72,6 +73,7 @@ function CheckField({
 
 /** Free space where the torrent goes (app/getFreeSpaceAtPath, like addtorrent.js). */
 function FreeSpace({ path, need }: { path: string; need?: number }) {
+  const has = useFeatures();
   const [settled, setSettled] = useState(path);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(path), 400);
@@ -80,7 +82,7 @@ function FreeSpace({ path, need }: { path: string; need?: number }) {
   const free = useQuery({
     queryKey: ["freeSpace", settled],
     queryFn: () => api.freeSpaceAt(settled),
-    enabled: settled.trim() !== "",
+    enabled: settled.trim() !== "" && has("freeSpace"),
     staleTime: 10_000,
     retry: false,
   });
@@ -187,19 +189,20 @@ export function AddTorrentDialog() {
 
   // Metadata for one magnet link or one file: size, file list and choosing files (torrents/
   // fetchMetadata polls with 202 until qBittorrent has it; parseMetadata reads a .torrent file)
+  const has = useFeatures();
   const linkSource = tab === "link" && preview?.hash ? linkList[0] : undefined;
   const singleFile = tab === "file" && files.length === 1 ? files[0] : undefined;
   const linkMeta = useQuery({
     queryKey: ["metadata", linkSource],
     queryFn: () => api.fetchMetadata(linkSource!, state.downloader),
-    enabled: state.open && !!linkSource,
+    enabled: state.open && !!linkSource && has("metadata"),
     refetchInterval: (q) => (q.state.data?.ready || q.state.error ? false : 1500),
     retry: false,
   });
   const fileMeta = useQuery({
     queryKey: ["metadata-file", singleFile?.name, singleFile?.size, singleFile?.lastModified],
     queryFn: async () => (await api.parseMetadata([singleFile!]))[0],
-    enabled: state.open && !!singleFile,
+    enabled: state.open && !!singleFile && has("metadata"),
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });

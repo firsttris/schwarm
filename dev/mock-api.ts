@@ -34,7 +34,48 @@ export interface MockOptions {
   now?: number;
   /** Behave like a qBittorrent without Python: search/start answers 409. */
   noPython?: boolean;
+  /** Behave like an older qBittorrent, by its WebAPI version (2.11.2 is 5.0, 2.15.1 is 5.2). */
+  webapi?: string;
 }
+
+/** What came later than 5.0, by WebAPI version (the controllers at release-5.0.0 … 5.3.0). */
+const endpointSince: Record<string, string> = {
+  "app/cookies": "2.11.4",
+  "app/setCookies": "2.11.4",
+  "torrents/addWebSeeds": "2.11.4",
+  "torrents/editWebSeed": "2.11.4",
+  "torrents/removeWebSeeds": "2.11.4",
+  "torrents/fetchMetadata": "2.11.9",
+  "torrents/parseMetadata": "2.11.9",
+  "torrents/saveMetadata": "2.11.9",
+  "torrents/setComment": "2.12.1",
+  "clientdata/load": "2.13.1",
+  "clientdata/store": "2.13.1",
+  "app/rotateAPIKey": "2.14.1",
+  "app/deleteAPIKey": "2.14.1",
+  "rss/setFeedRefreshInterval": "2.15.1",
+  "app/processInfo": "2.15.1",
+  "app/getFreeSpaceAtPath": "2.15.2",
+  "torrents/downloadFile": "2.16.0",
+  "transfer/pauseSession": "2.16.2",
+  "transfer/resumeSession": "2.16.2",
+};
+const notIn50 = [
+  "connections_count",
+  "connections_limit",
+  "created_by",
+  "creation_date",
+  "piece_size",
+  "pieces_have",
+  "pieces_num",
+  "share_limit_action",
+  "share_limits_mode",
+  "total_wasted",
+  "has_tracker_warning",
+  "has_tracker_error",
+  "has_other_announce_error",
+];
+const older = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) < 0;
 
 type Json = Record<string, unknown>;
 
@@ -67,6 +108,7 @@ export function createMockApi(initial: MockOptions = {}) {
   let cookies: MockCookie[];
   let creatorTasks: MockCreatorTask[];
   let creatorCounter: number;
+  let clientData: Json;
 
   function reset(next: MockOptions = {}) {
     options = {
@@ -74,6 +116,7 @@ export function createMockApi(initial: MockOptions = {}) {
       frozen: next.frozen ?? initial.frozen ?? false,
       now: next.now ?? initial.now ?? Math.floor(Date.now() / 1000),
       noPython: next.noPython ?? initial.noPython ?? false,
+      webapi: next.webapi ?? initial.webapi ?? "2.16.2",
     };
     torrents = makeFixtures();
     categories = structuredClone(fixtureCategories);
@@ -97,6 +140,8 @@ export function createMockApi(initial: MockOptions = {}) {
     cookies = makeCookies(options.now);
     creatorTasks = [];
     creatorCounter = 0;
+    clientData = {};
+    if (older(options.webapi, "2.16.0")) delete prefs.torrent_files_backup_enabled;
   }
   reset();
 
@@ -249,7 +294,9 @@ export function createMockApi(initial: MockOptions = {}) {
     const torrentMap: Json = {};
     const trackerMap: Record<string, string[]> = {};
     for (const t of torrents) {
-      torrentMap[t.hash] = serialize(t);
+      const json = serialize(t);
+      if (older(options.webapi, "2.11.7")) for (const key of notIn50) delete json[key];
+      torrentMap[t.hash] = json;
       for (const tr of t.trackers) {
         trackerMap[tr.url] = [...(trackerMap[tr.url] ?? []), t.hash];
       }
@@ -468,6 +515,7 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       out[name] = {
         uid: item.uid,
+        ...(item.refreshInterval ? { refreshInterval: item.refreshInterval } : {}),
         url: item.url,
         ...(withData
           ? {
@@ -633,6 +681,7 @@ export function createMockApi(initial: MockOptions = {}) {
     const p = await params(req, url);
     const list = () => selected(p.get("hashes"));
     const ok = () => text("");
+    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
 
     switch (endpoint) {
       case "auth/logout":
@@ -641,7 +690,7 @@ export function createMockApi(initial: MockOptions = {}) {
       case "app/version":
         return text("v5.3.0");
       case "app/webapiVersion":
-        return text("2.16.2");
+        return text(options.webapi);
       case "app/defaultSavePath":
         return text("/downloads");
       case "sync/maindata":
@@ -840,6 +889,20 @@ export function createMockApi(initial: MockOptions = {}) {
             shareLimitAction: p.get("shareLimitAction") ?? "Default",
             shareLimitsMode: p.get("shareLimitsMode") ?? "Default",
           };
+        }
+        return ok();
+      case "torrents/setComment":
+        for (const t of list()) t.comment = (p.get("comment") ?? "").trim();
+        return ok();
+      case "clientdata/load": {
+        const keys = JSON.parse(p.get("keys") || "null") as string[] | null;
+        return json(Object.fromEntries(Object.entries(clientData).filter(([k]) => !keys || keys.includes(k))));
+      }
+      case "clientdata/store":
+        // null removes an entry (clientdatastorage.cpp, storeData)
+        for (const [k, v] of Object.entries(JSON.parse(p.get("data") ?? "{}") as Json)) {
+          if (v === null) delete clientData[k];
+          else clientData[k] = v;
         }
         return ok();
       case "torrents/createCategory": {
@@ -1077,6 +1140,12 @@ export function createMockApi(initial: MockOptions = {}) {
         item.url = p.get("url") ?? item.url;
         return ok();
       }
+      case "rss/setFeedRefreshInterval": {
+        const item = rssFind(p.get("path") ?? "");
+        if (item?.kind !== "feed") return text("Conflict", 409);
+        item.refreshInterval = Number(p.get("refreshInterval")) || undefined;
+        return ok();
+      }
       case "rss/removeItem": {
         const { parent, name } = rssParent(p.get("path") ?? "");
         if (!parent || !name || !parent.children[name]) return text("Conflict", 409);
@@ -1216,7 +1285,9 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       case "torrents/removeTrackers": {
         const rm = (p.get("urls") ?? "").split("|").map(decodeURIComponent);
-        const all = p.get("hash") === "*" ? torrents : [find(p.get("hash"))];
+        const which = p.get("hash") ?? "";
+        const many = !older(options.webapi, "2.11.9");
+        const all = many && which === "*" ? torrents : many ? which.split("|").map(find) : [find(which)];
         for (const t of all) if (t) t.trackers = t.trackers.filter((x) => !rm.includes(x.url));
         return ok();
       }

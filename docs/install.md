@@ -1,8 +1,8 @@
 # Install
 
 Schwarm is a folder of static files. qBittorrent serves it as its **alternative WebUI**; it talks to
-the same WebUI API and uses qBittorrent's own login. In your browser it only remembers its display
-settings (theme, language, columns).
+the same WebUI API and uses qBittorrent's own login. Your browser remembers its display settings;
+columns and a few more are also kept in qBittorrent (5.2 or newer), so all your devices share them.
 
 Requires qBittorrent 5.0 or newer (built against 5.3, WebUI API 2.16).
 

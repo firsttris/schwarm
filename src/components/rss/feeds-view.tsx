@@ -12,6 +12,7 @@ import {
   RssIcon,
 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useRunAction } from "@/api/queries";
 import type { RssTree } from "@/api/schemas";
@@ -38,6 +39,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openAddDialog } from "@/lib/add-dialog";
 import { confirm } from "@/lib/confirm";
+import { useFeatures } from "@/lib/features";
 import { formatDate, formatRelative } from "@/lib/format";
 import {
   type ArticleEntry,
@@ -144,6 +146,7 @@ export function FeedsView() {
   const queryClient = useQueryClient();
   const run = useRunAction();
   const isMobile = useIsMobile();
+  const has = useFeatures();
   const [selectedFeed, setSelectedFeed] = useState<string>(ALL);
   const [selectedArticle, setSelectedArticle] = useState<string | null>(null);
   const [addingFeed, setAddingFeed] = useState(false);
@@ -226,6 +229,27 @@ export function FeedsView() {
         >
           {m.rss_edit_url()}
         </DropdownMenuItem>
+        {has("feedInterval") && (
+          <DropdownMenuItem
+            onSelect={() =>
+              setDialog({
+                title: m.rss_interval_title(),
+                description: m.rss_interval_text(),
+                label: m.rss_interval_label(),
+                initial: f.feed.refreshInterval ? String(Math.round(f.feed.refreshInterval / 60)) : "",
+                submit: m.save(),
+                allowEmpty: true,
+                onSubmit: (text) => {
+                  const minutes = Number(text);
+                  if (!Number.isInteger(minutes) || minutes < 0) toast.error(m.rss_interval_invalid());
+                  else void run(() => api.rssSetFeedInterval(f.path, minutes * 60), { invalidate: key });
+                },
+              })
+            }
+          >
+            {m.rss_interval()}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => remove(f.path, f.name, m.feed_remove_text())}>
           {m.remove()}

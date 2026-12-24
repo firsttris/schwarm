@@ -81,6 +81,9 @@ bun run e2e
 - Docker mod (`docker/`, `docker/README.md` is the Docker Hub page): `FROM scratch` with Schwarm in
   `/schwarm` and an s6 init script for `linuxserver/qbittorrent`; `docker/test-mod.sh` starts it on
   the real image (CI job `docker-mod`). In this sandbox the build needs the proxy CA; CI does not.
+- Older qBittorrent: `src/lib/features.ts` says which WebAPI version brought what; use
+  `useFeatures()` for anything newer than 5.0. The mock plays an older one with
+  `resetMock(page, { webapi: "2.11.2" })` (`e2e/versions.spec.ts`).
 - PWA: `public/manifest.json`, icons rendered from `public/icons/*.svg` by `bun run icons` (PNGs are
   committed), `sw.js` emitted at build by `scripts/vite-sw.ts` from `sw/service-worker.js`. It
   registers only in a secure context (HTTPS, localhost), so the E2E tests run with it.

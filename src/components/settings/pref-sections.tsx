@@ -37,7 +37,10 @@ function Fields({ draft, items, disabled }: { draft: Draft; items: Item[]; disab
     <>
       {items
         .filter(
-          (i) => (!i.when || draft.value(i.when) === true) && (!i.unless || draft.value(i.unless[0]) !== i.unless[1]),
+          (i) =>
+            draft.known(i.key) &&
+            (!i.when || draft.value(i.when) === true) &&
+            (!i.unless || draft.value(i.unless[0]) !== i.unless[1]),
         )
         .map((i) => (
           <PrefField
@@ -306,23 +309,26 @@ export function SearchRssSection() {
  */
 export function AllOptionsSection() {
   const draft = usePreferencesDraft();
+  const { known } = draft;
   const [query, setQuery] = useState("");
   const groups = useMemo(
     () =>
       preferenceSections
         .map((section) => ({
           section,
-          fields: preferenceFields.filter((f) => f.section === section && matchesQuery(f, query)),
+          fields: preferenceFields.filter((f) => f.section === section && known(f.key) && matchesQuery(f, query)),
         }))
         .filter((g) => g.fields.length),
-    [query],
+    [query, known],
   );
   const shown = groups.reduce((s, g) => s + g.fields.length, 0);
   return (
     <div className="flex max-w-[860px] flex-[999_1_420px] flex-col gap-6 pb-20">
       <div className="flex flex-col gap-1">
         <h2 className="font-medium text-lg">{m.prefs_all()}</h2>
-        <p className="text-muted-foreground">{m.prefs_all_text({ n: preferenceFields.length })}</p>
+        <p className="text-muted-foreground">
+          {m.prefs_all_text({ n: preferenceFields.filter((f) => known(f.key)).length })}
+        </p>
       </div>
       <Input
         value={query}

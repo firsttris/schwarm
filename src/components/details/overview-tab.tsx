@@ -1,10 +1,13 @@
-import { ChevronRightIcon, CopyIcon } from "lucide-react";
+import { ChevronRightIcon, CopyIcon, PencilIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { speedHistory, useMaindata, usePieceStates, useProperties } from "@/api/queries";
+import { api } from "@/api/client";
+import { speedHistory, useMaindata, usePieceStates, useProperties, useRunAction } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { copyText } from "@/lib/clipboard";
+import { useFeatures } from "@/lib/features";
 import {
   formatBytes,
   formatDate,
@@ -18,6 +21,7 @@ import {
 import { m } from "@/paraglide/messages.js";
 import { PiecesBar } from "../charts/pieces-bar";
 import { SpeedChart } from "../charts/speed-chart";
+import { InputDialog, type InputDialogState } from "./input-dialog";
 
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -54,12 +58,41 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 }
 
 /** Tab "Übersicht": speed chart, key figures, pieces, the rest collapsible (Details.dc.html). */
-export function OverviewTab({ t }: { t: Torrent }) {
+export function OverviewTab({ t: torrent }: { t: Torrent }) {
   // re-render with every poll, the history grows with it
   useMaindata();
-  const { data: p } = useProperties(t.hash);
-  const { data: pieces } = usePieceStates(t.hash);
-  const samples = speedHistory(t.hash);
+  const { data: p } = useProperties(torrent.hash);
+  const { data: pieces } = usePieceStates(torrent.hash);
+  const samples = speedHistory(torrent.hash);
+  // before 5.2 these come only with torrents/properties
+  const t =
+    torrent.pieces_num || !p?.pieces_num
+      ? torrent
+      : {
+          ...torrent,
+          pieces_num: p.pieces_num,
+          pieces_have: p.pieces_have ?? 0,
+          piece_size: p.piece_size ?? 0,
+          total_wasted: p.total_wasted ?? 0,
+          connections_count: p.nb_connections ?? 0,
+          connections_limit: p.nb_connections_limit ?? 0,
+          created_by: p.created_by ?? "",
+          creation_date: p.creation_date ?? -1,
+        };
+  const has = useFeatures();
+  const run = useRunAction();
+  const [dialog, setDialog] = useState<InputDialogState | null>(null);
+  const editComment = () =>
+    setDialog({
+      title: m.comment_edit(),
+      description: m.comment_text(),
+      label: m.stat_comment(),
+      initial: t.comment,
+      multiline: true,
+      allowEmpty: true,
+      submit: m.save(),
+      onSubmit: (comment) => void run(() => api.setComment([t.hash], comment), { success: m.toast_comment() }),
+    });
   const yes = m.yes();
   const no = m.no();
 
@@ -158,10 +191,23 @@ export function OverviewTab({ t }: { t: Torrent }) {
             <Stat label={m.stat_private()} value={t.private === null ? "–" : t.private ? yes : no} />
             <Stat label={m.col_queue()} value={t.priority > 0 ? t.priority : "–"} />
           </dl>
-          {t.comment && (
+          {(t.comment || has("comment")) && (
             <div className="mt-3.5 flex flex-col gap-0.5 text-sm">
-              <span className="text-muted-foreground">{m.stat_comment()}</span>
-              <p className="break-words">{t.comment}</p>
+              <span className="flex items-center gap-1 text-muted-foreground">
+                {m.stat_comment()}
+                {has("comment") && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="max-md:size-11"
+                    aria-label={m.comment_edit()}
+                    onClick={editComment}
+                  >
+                    <PencilIcon />
+                  </Button>
+                )}
+              </span>
+              <p className="whitespace-pre-wrap break-words">{orDash(t.comment)}</p>
             </div>
           )}
         </CollapsibleContent>
@@ -174,6 +220,7 @@ export function OverviewTab({ t }: { t: Torrent }) {
         <CopyRow label={m.info_hash_v1()} value={t.infohash_v1} />
         {t.infohash_v2 && <CopyRow label={m.info_hash_v2()} value={t.infohash_v2} />}
       </div>
+      <InputDialog state={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

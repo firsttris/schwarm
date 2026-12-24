@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { confirm } from "@/lib/confirm";
+import { useFeatures } from "@/lib/features";
 import { manageStore } from "@/lib/manage";
 import { shareFormFrom, shareFormValid, shareLimitsFrom } from "@/lib/share-limits";
 import { categoryTree, countBy, matchesCategory, matchesTag } from "@/lib/torrents";
@@ -49,6 +50,7 @@ function CategoryForm({
       shareLimitsMode: (initial?.share_limits_mode ?? "Default") as ShareLimitsMode,
     }),
   );
+  const has = useFeatures();
   const [shareTouched, setShareTouched] = useState(false);
   const special = download !== null || share.mode !== "global";
   const [more, setMore] = useState(special);
@@ -131,17 +133,19 @@ function CategoryForm({
               </div>
             )}
           </div>
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-2 font-medium text-[13px]">{m.category_share_title()}</legend>
-            <ShareLimitsFields
-              form={share}
-              mode={share.mode}
-              onChange={(next) => {
-                setShare(next);
-                setShareTouched(true);
-              }}
-            />
-          </fieldset>
+          {has("categoryLimits") && (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-2 font-medium text-[13px]">{m.category_share_title()}</legend>
+              <ShareLimitsFields
+                form={share}
+                mode={share.mode}
+                onChange={(next) => {
+                  setShare(next);
+                  setShareTouched(true);
+                }}
+              />
+            </fieldset>
+          )}
         </CollapsibleContent>
       </Collapsible>
       <div className="flex justify-end gap-2">

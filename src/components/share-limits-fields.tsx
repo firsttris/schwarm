@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useFeatures } from "@/lib/features";
 import type { ShareForm, ShareMode } from "@/lib/share-limits";
 import { m } from "@/paraglide/messages.js";
 
@@ -74,6 +75,7 @@ export function ShareLimitsFields({
   onChange: (form: ShareForm) => void;
 }) {
   const id = useId();
+  const has = useFeatures();
   return (
     <>
       <RadioGroup
@@ -116,31 +118,35 @@ export function ShareLimitsFields({
             onChange={(inactive) => onChange({ ...form, inactive })}
             unit="Min"
           />
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={`${id}-match`}
-              checked={form.matchAll}
-              onCheckedChange={(v) => onChange({ ...form, matchAll: v === true })}
-            />
-            <Label htmlFor={`${id}-match`} className="font-normal">
-              {m.limits_match_all()}
-            </Label>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={`${id}-action`}>{m.limits_then()}</Label>
-            <Select value={form.action} onValueChange={(v) => onChange({ ...form, action: v as ShareLimitAction })}>
-              <SelectTrigger id={`${id}-action`} className="w-full bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {shareLimitActions.map((a) => (
-                  <SelectItem key={a} value={a}>
-                    {shareActionLabel(a)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {has("shareMode") && (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={`${id}-match`}
+                checked={form.matchAll}
+                onCheckedChange={(v) => onChange({ ...form, matchAll: v === true })}
+              />
+              <Label htmlFor={`${id}-match`} className="font-normal">
+                {m.limits_match_all()}
+              </Label>
+            </div>
+          )}
+          {has("shareAction") && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${id}-action`}>{m.limits_then()}</Label>
+              <Select value={form.action} onValueChange={(v) => onChange({ ...form, action: v as ShareLimitAction })}>
+                <SelectTrigger id={`${id}-action`} className="w-full bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {shareLimitActions.map((a) => (
+                    <SelectItem key={a} value={a}>
+                      {shareActionLabel(a)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
       )}
     </>

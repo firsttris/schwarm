@@ -94,6 +94,9 @@ async function post(path: string, params: Params | FormData = {}): Promise<strin
   return res.text();
 }
 
+/** Schwarm's entry in qBittorrent's store for WebUIs. */
+const CLIENT_DATA = "schwarm";
+
 const hashes = (list: string[]) => list.join("|");
 
 export interface CreateTorrentOptions {
@@ -135,7 +138,7 @@ export interface AddTorrentOptions {
   contentLayout?: ContentLayout;
   stopCondition?: StopCondition;
   addToTopOfQueue?: boolean;
-  /** "Skip hash check", called seedMode in addAction (torrentscontroller.cpp). */
+  /** "Skip hash check": seedMode in addAction (torrentscontroller.cpp), skip_checking before 5.3. */
   seedMode?: boolean;
   /** Bytes per second; 0 is unlimited. */
   dlLimit?: number;
@@ -196,6 +199,8 @@ export const api = {
   addTags: (list: string[], tags: string[]) => post("torrents/addTags", { hashes: hashes(list), tags: tags.join(",") }),
   removeTags: (list: string[], tags: string[]) =>
     post("torrents/removeTags", { hashes: hashes(list), tags: tags.join(",") }),
+  /** An empty comment removes it. */
+  setComment: (list: string[], comment: string) => post("torrents/setComment", { hashes: hashes(list), comment }),
   setAutoManagement: (list: string[], enable: boolean) =>
     post("torrents/setAutoManagement", { hashes: hashes(list), enable }),
   toggleSequentialDownload: (list: string[]) => post("torrents/toggleSequentialDownload", { hashes: hashes(list) }),
@@ -219,10 +224,15 @@ export const api = {
     post("torrents/filePrio", { hash, id: ids.join("|"), priority }),
 
   addTrackers: (hash: string, urls: string[]) => post("torrents/addTrackers", { hash, urls: urls.join("\n") }),
-  editTracker: (hash: string, url: string, newUrl: string) => post("torrents/editTracker", { hash, url, newUrl }),
-  /** `hash` "*" is every torrent; the URLs are decoded once more on arrival (removeTrackersAction). */
+  /** `url` was called origUrl before 5.2. */
+  editTracker: (hash: string, url: string, newUrl: string) =>
+    post("torrents/editTracker", { hash, url, origUrl: url, newUrl }),
+  /**
+   * Several hashes are joined with "|" (since 5.2). From 5.1 on the URLs are decoded once more on
+   * arrival, 5.0 takes them as they are (removeTrackersAction): only what needs it is escaped.
+   */
   removeTrackers: (hash: string, urls: string[]) =>
-    post("torrents/removeTrackers", { hash, urls: urls.map(encodeURIComponent).join("|") }),
+    post("torrents/removeTrackers", { hash, urls: urls.map((u) => u.replace(/[%|]/g, encodeURIComponent)).join("|") }),
   addWebSeeds: (hash: string, urls: string[]) => post("torrents/addWebSeeds", { hash, urls: urls.join("|") }),
   editWebSeed: (hash: string, origUrl: string, newUrl: string) =>
     post("torrents/editWebSeed", { hash, origUrl, newUrl }),
@@ -290,6 +300,9 @@ export const api = {
   rssAddFeed: (url: string, path: string) => post("rss/addFeed", { url, path }),
   rssAddFolder: (path: string) => post("rss/addFolder", { path }),
   rssSetFeedUrl: (path: string, url: string) => post("rss/setFeedURL", { path, url }),
+  /** Seconds; 0 takes the interval from the settings. */
+  rssSetFeedInterval: (path: string, refreshInterval: number) =>
+    post("rss/setFeedRefreshInterval", { path, refreshInterval }),
   rssRemoveItem: (path: string) => post("rss/removeItem", { path }),
   rssMoveItem: (itemPath: string, destPath: string) => post("rss/moveItem", { itemPath, destPath }),
   rssRefreshItem: (itemPath: string) => post("rss/refreshItem", { itemPath }),
@@ -340,6 +353,17 @@ export const api = {
   /** Replaces all cookies (setCookiesAction); without expirationDate a cookie ends with the session. */
   setCookies: (cookies: Cookie[]) => post("app/setCookies", { cookies: JSON.stringify(cookies) }),
 
+  // clientdata (clientdatacontroller.cpp): a store for WebUIs, by key
+  loadClientData: async (): Promise<unknown> =>
+    (await get("clientdata/load", z.record(z.string(), z.unknown()), { keys: JSON.stringify([CLIENT_DATA]) }))[
+      CLIENT_DATA
+    ],
+  /** `keepalive`: a change right before the page closes still arrives. */
+  storeClientData: async (value: object) => {
+    const body = toSearch({ data: JSON.stringify({ [CLIENT_DATA]: value }) });
+    await request("clientdata/store", { method: "POST", body, keepalive: true });
+  },
+
   // log (logcontroller.cpp): only messages after last_known_id
   logMain: (lastKnownId: number) => get("log/main", logMessagesSchema, { last_known_id: lastKnownId }),
   logPeers: (lastKnownId: number) => get("log/peers", logPeersSchema, { last_known_id: lastKnownId }),
@@ -367,6 +391,8 @@ export const api = {
     for (const [key, value] of Object.entries(rest)) {
       if (value !== undefined && value !== "") form.set(key, String(value));
     }
+    // its name before 5.3 (addAction at release-5.2.0)
+    if (options.seedMode) form.set("skip_checking", "true");
     return post("torrents/add", form);
   },
 };

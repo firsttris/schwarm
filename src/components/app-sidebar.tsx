@@ -58,6 +58,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useFeatures } from "@/lib/features";
 import { statusLabel } from "@/lib/labels";
 import { openManage } from "@/lib/manage";
 import { logout, openCreator, openShutdown } from "@/lib/system";
@@ -98,6 +99,7 @@ function AppMenu() {
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
   const run = useRunAction();
+  const has = useFeatures();
   const { data } = useMaindata();
   const paused = data?.serverState.session_state ?? false;
   return (
@@ -122,12 +124,14 @@ function AppMenu() {
         <DropdownMenuItem onSelect={() => run(() => api.stop(["all"]), { success: m.toast_all_stopped() })}>
           <CirclePauseIcon /> {m.stop_all()}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => run(() => (paused ? api.resumeSession() : api.pauseSession()))}
-          title={m.pause_session_hint()}
-        >
-          {paused ? <PlayIcon /> : <PauseIcon />} {paused ? m.resume_session() : m.pause_session()}
-        </DropdownMenuItem>
+        {has("pauseSession") && (
+          <DropdownMenuItem
+            onSelect={() => run(() => (paused ? api.resumeSession() : api.pauseSession()))}
+            title={m.pause_session_hint()}
+          >
+            {paused ? <PlayIcon /> : <PauseIcon />} {paused ? m.resume_session() : m.pause_session()}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => openManage("categories")}>
           <TagsIcon /> {m.manage_menu()}
         </DropdownMenuItem>

@@ -23,6 +23,23 @@ export const emptyMaindata: MaindataState = {
   serverState: {},
 };
 
+/** Fields that qBittorrent 5.0 and 5.1 do not send for a torrent (serialize_torrent.h). */
+const addedLater: Partial<Torrent> = {
+  created_by: "",
+  creation_date: -1,
+  piece_size: 0,
+  pieces_num: 0,
+  pieces_have: 0,
+  total_wasted: 0,
+  connections_count: 0,
+  connections_limit: 0,
+  share_limits_mode: "Default",
+  share_limit_action: "Default",
+  has_tracker_warning: false,
+  has_tracker_error: false,
+  has_other_announce_error: false,
+};
+
 /**
  * Applies one maindata response to the previous state. Unchanged torrents keep their
  * object identity, so rows that did not change do not re-render.
@@ -34,7 +51,7 @@ export function mergeMaindata(prev: MaindataState | undefined, res: MaindataResp
   if (res.torrents || res.torrents_removed?.length) {
     torrents = { ...base.torrents };
     for (const [hash, delta] of Object.entries(res.torrents ?? {})) {
-      torrents[hash] = { ...torrents[hash], ...delta, hash } as Torrent;
+      torrents[hash] = { ...(torrents[hash] ?? addedLater), ...delta, hash } as Torrent;
     }
     for (const hash of res.torrents_removed ?? []) delete torrents[hash];
   }

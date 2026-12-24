@@ -5,6 +5,8 @@ export interface MockOptions {
   frozen?: boolean;
   now?: number;
   noPython?: boolean;
+  /** An older qBittorrent by its WebAPI version: 2.11.2 is 5.0. */
+  webapi?: string;
 }
 
 /** "Now" of the mock: torrents were added relative to it (dates are not asserted). */

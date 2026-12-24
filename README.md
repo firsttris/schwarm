@@ -35,8 +35,8 @@ else to run.
 </div>
 
 > [!NOTE]
-> **qBittorrent 5.x:** Schwarm is built against qBittorrent 5.3 (WebUI API 2.16); 5.0 and newer should
-> work. qBittorrent 4.x uses older API names for start and stop and is not supported.
+> **qBittorrent 5.x:** Schwarm is built against qBittorrent 5.3 (WebUI API 2.16); with 5.0 to 5.2 it
+> hides what they cannot do yet. qBittorrent 4.x uses older API names for start and stop and is not supported.
 
 ## Why Schwarm?
 
@@ -175,8 +175,8 @@ Yes. With `linuxserver/qbittorrent` add `DOCKER_MODS=tristanteu/schwarm:latest` 
 <details>
 <summary><b>Which qBittorrent version do I need?</b></summary>
 
-It is built against qBittorrent 5.3 (WebUI API 2.16). qBittorrent 5.0 and newer should work; 4.x uses
-older API names for start and stop.
+It is built against qBittorrent 5.3 (WebUI API 2.16). With 5.0 to 5.2 it hides what they cannot do yet,
+for example downloading files in the browser (5.3) or choosing files before the start (5.2). 4.x uses older API names for start and stop.
 </details>
 
 <details>

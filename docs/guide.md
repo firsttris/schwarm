@@ -35,6 +35,7 @@ stay open.
 - **Files**: file tree with priorities (skip, normal, high, maximum) and a filter; rename one file
   or many at once with search and replace, regular expressions and numbering, with a preview;
   download finished files straight into the browser.
+- **Comment**: add or change it under "All details".
 - **Peers**: client, country, flags, progress and speed; add, copy and ban peers.
 - **Trackers**: status, tier, seeds and peers, messages; add, edit, remove, reannounce; DHT, PeX and
   LSD; HTTP sources (web seeds).
@@ -84,6 +85,7 @@ stay open.
 - **Auto-downloader** with a live preview: every recent article shows whether the rule takes it,
   and why not ("missing: desktop", "excluded: arm64"). Episode filter, each episode only once,
   category, folder, tags, pause afterwards; clone, import and export.
+- **Refresh interval** for each feed, if the general one does not fit.
 - **"Make a rule from it"** on any article suggests a rule from its title.
 
 ## Settings
@@ -93,6 +95,7 @@ stay open.
 - **All 240 options** of qBittorrent in one searchable list, by German or English name or key.
 - **API key** for programs such as Sonarr: generate, copy, replace or delete it; a test email for
   the mail notification.
+- **Schwarm's own settings** (columns, density, default category) are the same on all your devices.
 - **Changes are collected** and saved together, or discarded.
 - **VPN aware**: if qBittorrent runs behind a VPN interface (e.g. `tun0` in a VPN container), the
   network and port are locked so they are not changed by accident.

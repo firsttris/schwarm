@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { confirm } from "@/lib/confirm";
+import { useFeatures } from "@/lib/features";
 import { trackerHost } from "@/lib/format";
 import { openManage } from "@/lib/manage";
 import { filterTorrents, UNCATEGORIZED } from "@/lib/torrents";
@@ -57,6 +58,7 @@ function FilterMenuItems({
   const actions = useTorrentActions();
   const run = useRunAction();
   const navigate = useNavigate();
+  const has = useFeatures();
   if (!data) return null;
   const hashes = filterTorrents(data, { status: "all", ...filter }).map((t) => t.hash);
   const none = !hashes.length;
@@ -76,7 +78,13 @@ function FilterMenuItems({
       text: m.tracker_remove_text({ n: hashes.length }),
       action: m.remove_confirm(),
       onConfirm: () =>
-        run(() => api.removeTrackers("*", urls), { success: m.toast_tracker_removed({ host: host ?? "" }) }),
+        run(
+          async () => {
+            if (has("trackersOfMany")) await api.removeTrackers(hashes.join("|"), urls);
+            else for (const hash of hashes) await api.removeTrackers(hash, urls);
+          },
+          { success: m.toast_tracker_removed({ host: host ?? "" }) },
+        ),
     });
   };
 
