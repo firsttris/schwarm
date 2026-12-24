@@ -5,9 +5,10 @@ import { createMemoryStore } from "./store";
 export const quickSearchStore = createMemoryStore({ open: false });
 export const openQuickSearch = () => quickSearchStore.set({ open: true });
 
-/** `/` outside of text fields and dialogs, Ctrl+K or ⌘K anywhere. */
-export function useQuickSearchKeys() {
+/** `/` outside of text fields and dialogs, Ctrl+K or ⌘K anywhere; not on the login page. */
+export function useQuickSearchKeys(enabled: boolean) {
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (event: KeyboardEvent) => {
       const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
       const k = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey);
@@ -20,5 +21,5 @@ export function useQuickSearchKeys() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [enabled]);
 }

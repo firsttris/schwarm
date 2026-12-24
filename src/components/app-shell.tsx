@@ -37,9 +37,9 @@ export function AppShell() {
   const manageOpen = manageStore.use().open;
   const confirmOpen = confirmStore.use().open;
   const quickOpen = quickSearchStore.use().open;
-  useQuickSearchKeys();
   const system = systemStore.use();
   const loginRequired = useLoginRequired();
+  useQuickSearchKeys(!loginRequired && !system.stopped);
   const version = useVersion();
   // Start polling once qBittorrent has answered without asking for a login
   useMaindata(!loginRequired && version.isSuccess && !system.stopped);
