@@ -153,6 +153,8 @@ export const serverStateSchema = z.partial(
     free_space_on_disk: num,
     queueing: z.boolean(),
     refresh_interval: num,
+    /** Only before 5.2, where subcategories can be off. */
+    use_subcategories: z.boolean(),
     use_alt_speed_limits: z.boolean(),
     /** true while the whole session is paused (transfer/pauseSession). */
     session_state: z.boolean(),

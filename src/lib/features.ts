@@ -11,6 +11,7 @@ const since = {
   cookies: [2, 11, 4],
   /** 5.2 */
   trackersOfMany: [2, 11, 9],
+  subcategoriesAlways: [2, 15, 0],
   metadata: [2, 11, 9],
   shareAction: [2, 12, 0],
   comment: [2, 12, 1],
@@ -25,6 +26,7 @@ const since = {
   pauseSession: [2, 16, 2],
   categoryLimits: [2, 16, 2],
 } satisfies Record<string, [number, number, number]>;
+  anySignInFolders: [2, 16, 2],
 
 export type Feature = keyof typeof since;
 

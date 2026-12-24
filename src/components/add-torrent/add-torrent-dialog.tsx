@@ -174,10 +174,14 @@ export function AddTorrentDialog() {
     setUpLimit("");
   }, [state.open, state.files, state.links]);
 
+  const has = useFeatures();
   // The save path follows the category until it is edited
   const suggestedPath =
     category !== NONE && defaultPath.data !== undefined
-      ? categorySavePath(category, data?.categories ?? {}, defaultPath.data)
+      ? categorySavePath(category, data?.categories ?? {}, defaultPath.data, {
+          subcategories: has("subcategoriesAlways") || data?.serverState.use_subcategories === true,
+          anySign: has("anySignInFolders"),
+        })
       : (defaultPath.data ?? "");
   const shownPath = pathTouched ? savePath : suggestedPath;
 
@@ -189,7 +193,6 @@ export function AddTorrentDialog() {
 
   // Metadata for one magnet link or one file: size, file list and choosing files (torrents/
   // fetchMetadata polls with 202 until qBittorrent has it; parseMetadata reads a .torrent file)
-  const has = useFeatures();
   const linkSource = tab === "link" && preview?.hash ? linkList[0] : undefined;
   const singleFile = tab === "file" && files.length === 1 ? files[0] : undefined;
   const linkMeta = useQuery({

@@ -613,7 +613,7 @@ export function createMockApi(initial: MockOptions = {}) {
     const autoTmm = p.has("autoTMM") ? p.get("autoTMM") === "true" : !savepath && prefs.auto_tmm_enabled === true;
     const suggested =
       autoTmm || prefs.use_category_paths_in_manual_mode === true
-        ? categorySavePath(category, categories, "/downloads")
+        ? categorySavePath(category, categories, "/downloads", { subcategories: !older(options.webapi, "2.15.0") })
         : "/downloads";
     for (const name of names) {
       addCounter++;
