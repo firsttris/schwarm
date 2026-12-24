@@ -384,7 +384,7 @@ export const api = {
   creatorFileUrl: (taskID: string) => `${base}torrentcreator/torrentFile?${toSearch({ taskID })}`,
   deleteCreatorTask: (taskID: string) => post("torrentcreator/deleteTask", { taskID }),
 
-  add: (options: AddTorrentOptions) => {
+  add: async (options: AddTorrentOptions) => {
     const form = new FormData();
     const { urls, files, tags, filePriorities, ...rest } = options;
     if (filePriorities?.length) form.set("filePriorities", filePriorities.join(","));
@@ -396,6 +396,9 @@ export const api = {
     }
     // its name before 5.3 (addAction at release-5.2.0)
     if (options.seedMode) form.set("skip_checking", "true");
-    return post("torrents/add", form);
+    const body = await post("torrents/add", form);
+    // before 5.2 an error is a 200 with this text (addAction at release-5.1.0)
+    if (body.trim() === "Fails.") throw new ApiError(409, body);
+    return body;
   },
 };
