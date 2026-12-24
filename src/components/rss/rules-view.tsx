@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { confirm } from "@/lib/confirm";
 import { formatRelative } from "@/lib/format";
 import { collectArticles, flattenRss, suggestRule } from "@/lib/rss";
 import { type MatchResult, matchRule } from "@/lib/rss-match";
@@ -253,6 +254,17 @@ export function RulesView() {
     void run(() => api.rssSetRule(name, { ...rule, enabled }), { invalidate: key });
   };
 
+  const remove = (name: string) =>
+    confirm({
+      title: m.rule_delete_title({ name }),
+      text: m.rule_delete_text(),
+      action: m.delete(),
+      onConfirm: async () => {
+        await run(() => api.rssRemoveRule(name), { success: m.toast_rule_removed({ name }), invalidate: key });
+        navigate({ search: { view: "rules" } });
+      },
+    });
+
   const exportRules = () => {
     const blob = new Blob([JSON.stringify(rules.data ?? {}, null, 4)], { type: "application/json" });
     const a = document.createElement("a");
@@ -413,13 +425,7 @@ export function RulesView() {
                     size="icon-sm"
                     className="text-destructive hover:text-destructive"
                     aria-label={m.delete_name({ name: selected })}
-                    onClick={async () => {
-                      await run(() => api.rssRemoveRule(selected), {
-                        success: m.toast_rule_removed({ name: selected }),
-                        invalidate: key,
-                      });
-                      navigate({ search: { view: "rules" } });
-                    }}
+                    onClick={() => remove(selected)}
                   >
                     <Trash2Icon />
                   </Button>

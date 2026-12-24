@@ -1,4 +1,5 @@
 import * as z from "zod/mini";
+import type { ShareLimits } from "@/lib/share-limits";
 import {
   buildInfoSchema,
   type Cookie,
@@ -14,8 +15,6 @@ import {
   type RssRule,
   rssRulesSchema,
   rssTreeSchema,
-  type ShareLimitAction,
-  type ShareLimitsMode,
   type SpeedPreferences,
   searchPluginsSchema,
   searchResultsSchema,
@@ -59,6 +58,15 @@ function toSearch(params: Params): URLSearchParams {
   return search;
 }
 
+/** Polling gives up after this long, so a dead connection (sleep, VPN) shows. */
+const POLL_TIMEOUT = 20_000;
+
+/** True when no answer came from qBittorrent itself: network errors, timeouts, a proxy's 502. */
+export function isUnreachable(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status >= 502 && error.status <= 504;
+  return error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(base + path, { credentials: "same-origin", ...init });
   if (!res.ok) {
@@ -68,9 +76,9 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
-async function get<T>(path: string, schema: z.ZodMiniType<T>, params: Params = {}): Promise<T> {
+async function get<T>(path: string, schema: z.ZodMiniType<T>, params: Params = {}, init?: RequestInit): Promise<T> {
   const search = toSearch(params).toString();
-  const res = await request(search ? `${path}?${search}` : path);
+  const res = await request(search ? `${path}?${search}` : path, init);
   return schema.parse(await res.json());
 }
 
@@ -138,16 +146,6 @@ export interface AddTorrentOptions {
   filePriorities?: number[];
 }
 
-export interface ShareLimits {
-  /** -2 global, -1 none, otherwise the ratio. */
-  ratioLimit: number;
-  /** Minutes; -2 global, -1 none. */
-  seedingTimeLimit: number;
-  inactiveSeedingTimeLimit: number;
-  shareLimitAction: ShareLimitAction;
-  shareLimitsMode: ShareLimitsMode;
-}
-
 export const api = {
   // auth (src/webui/api/authcontroller.cpp): 200 on success, 401 on wrong credentials
   login: (username: string, password: string) => post("auth/login", { username, password }),
@@ -159,7 +157,8 @@ export const api = {
   defaultSavePath: () => getText("app/defaultSavePath"),
 
   // sync (synccontroller.cpp)
-  maindata: (rid: number) => get("sync/maindata", maindataResponseSchema, { rid }),
+  maindata: (rid: number) =>
+    get("sync/maindata", maindataResponseSchema, { rid }, { signal: AbortSignal.timeout(POLL_TIMEOUT) }),
   torrentPeers: (hash: string, rid: number) => get("sync/torrentPeers", torrentPeersResponseSchema, { hash, rid }),
 
   // torrents (torrentscontroller.cpp)

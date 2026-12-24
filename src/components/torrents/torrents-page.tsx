@@ -34,6 +34,7 @@ import {
 import { preferencesStore, usePreferences } from "@/lib/ui-preferences";
 import { m } from "@/paraglide/messages.js";
 import { Route, type TorrentsSearch } from "@/routes/torrents";
+import { NotLoaded } from "../connection";
 import { PageHeader } from "../page-header";
 import { torrentColumns } from "./columns";
 import { PhoneList } from "./phone-list";
@@ -77,7 +78,8 @@ const TorrentDetails = lazyNamed(() => import("../details/torrent-details"), "To
 export function TorrentsPage() {
   const search = useSearch({ from: Route.id });
   const navigate = useNavigate({ from: Route.fullPath });
-  const { data } = useMaindata();
+  const { data, isSuccess, isPlaceholderData } = useMaindata();
+  const loaded = isSuccess && !isPlaceholderData;
   const prefs = usePreferences();
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
@@ -241,13 +243,13 @@ export function TorrentsPage() {
         }
       />
       {isMobile ? (
-        <PhoneList table={table} onOpen={openDetails} />
+        <PhoneList table={table} loaded={loaded} onOpen={openDetails} />
       ) : (
         <main className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
           <div className="flex flex-col gap-1">
             <h1 className="font-semibold text-2xl tracking-tight">{m.nav_torrents()}</h1>
             <p className="text-muted-foreground" data-testid="summary">
-              {summary(scoped)}
+              {loaded ? summary(scoped) : <NotLoaded />}
             </p>
           </div>
           <Toolbar
@@ -265,7 +267,7 @@ export function TorrentsPage() {
               },
             ]}
           />
-          <TorrentTable table={table} selected={selected} onOpen={openDetails} />
+          <TorrentTable table={table} loaded={loaded} selected={selected} onOpen={openDetails} />
           <TableFooter table={table} />
         </main>
       )}

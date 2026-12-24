@@ -7,6 +7,7 @@ import { isStopped } from "@/lib/torrents";
 import { usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
+import { NotLoaded } from "../connection";
 import { contextKit, TorrentMenuItems, torrentDialogStore, useTorrentActions } from "./torrent-actions";
 
 /**
@@ -17,10 +18,13 @@ import { contextKit, TorrentMenuItems, torrentDialogStore, useTorrentActions } f
  */
 export function TorrentTable({
   table,
+  loaded,
   selected,
   onOpen,
 }: {
   table: Table<Torrent>;
+  /** False until qBittorrent sent the list for the first time. */
+  loaded: boolean;
   selected: Torrent[];
   onOpen: (hash: string) => void;
 }) {
@@ -269,7 +273,7 @@ export function TorrentTable({
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={visibleColumns.length} className="h-32 text-center text-muted-foreground">
-                    {m.no_torrents()}
+                    {loaded ? m.no_torrents() : <NotLoaded />}
                   </td>
                 </tr>
               )}

@@ -1,8 +1,9 @@
 import { QueryCache, QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { createMemoryStore } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
-import { api, isAuthError } from "./client";
+import { api, isAuthError, isUnreachable } from "./client";
 import { emptyMaindata, type MaindataState, mergeMaindata, mergePeers, type PeersState } from "./maindata";
 import type { Torrent } from "./schemas";
 
@@ -22,6 +23,28 @@ export const authState = {
   },
 };
 export const useLoginRequired = () => useSyncExternalStore(authState.subscribe, authState.get, authState.get);
+
+/**
+ * Whether qBittorrent answers. One lost request is no news; from the second in a row on, the
+ * page says so instead of showing old figures as if they were current.
+ */
+const reachStore = createMemoryStore<{ failures: number; lastAnswer?: number }>({ failures: 0 });
+
+async function tracked<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    const result = await request();
+    reachStore.set({ failures: 0, lastAnswer: Date.now() });
+    return result;
+  } catch (error) {
+    if (isUnreachable(error)) reachStore.set((s) => ({ ...s, failures: s.failures + 1 }));
+    throw error;
+  }
+}
+
+export function useReachable() {
+  const { failures, lastAnswer } = reachStore.use();
+  return { reachable: failures < 2, lastAnswer };
+}
 
 export function createQueryClient() {
   return new QueryClient({
@@ -88,7 +111,7 @@ export function useMaindata(enabled = true) {
   return useQuery({
     queryKey: maindataKey,
     queryFn: async () => {
-      const res = await api.maindata(serverMaindata?.rid ?? 0);
+      const res = await tracked(() => api.maindata(serverMaindata?.rid ?? 0));
       serverMaindata = mergeMaindata(serverMaindata, res);
       record(serverMaindata);
       return serverMaindata;
@@ -103,12 +126,25 @@ export function useMaindata(enabled = true) {
 }
 
 export function useVersion() {
-  return useQuery({ queryKey: ["version"], queryFn: api.version, staleTime: Number.POSITIVE_INFINITY });
+  return useQuery({
+    queryKey: ["version"],
+    queryFn: () => tracked(api.version),
+    staleTime: Number.POSITIVE_INFINITY,
+    // The first request of the page: keep asking until qBittorrent is there
+    refetchInterval: (query) => (query.state.status === "error" ? 3000 : false),
+  });
 }
 
 export function useDefaultSavePath() {
   return useQuery({ queryKey: ["defaultSavePath"], queryFn: api.defaultSavePath, staleTime: 60_000 });
 }
+
+/** Every option of qBittorrent, shared with the settings (src/lib/preferences/draft.ts). */
+export const preferencesQuery = {
+  queryKey: ["preferences", "all"],
+  queryFn: api.preferences,
+  staleTime: 30_000,
+} as const;
 
 export function useProperties(hash: string | undefined) {
   return useQuery({

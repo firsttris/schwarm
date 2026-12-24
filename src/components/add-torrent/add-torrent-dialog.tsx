@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRightIcon,
   CircleAlertIcon,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { api, type ContentLayout, type StopCondition } from "@/api/client";
-import { useDefaultSavePath, useMaindata, useRunAction } from "@/api/queries";
+import { preferencesQuery, useDefaultSavePath, useMaindata, useRunAction } from "@/api/queries";
 import { PathInput } from "@/components/path-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { addDialogStore } from "@/lib/add-dialog";
+import { categorySavePath } from "@/lib/categories";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
@@ -108,6 +109,8 @@ export function AddTorrentDialog() {
   const state = addDialogStore.use();
   const { data } = useMaindata();
   const defaultPath = useDefaultSavePath();
+  const queryClient = useQueryClient();
+  const prefs = useQuery({ ...preferencesQuery, enabled: state.open }).data;
   const run = useRunAction();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -117,7 +120,8 @@ export function AddTorrentDialog() {
   const [category, setCategory] = useState(NONE);
   const [savePath, setSavePath] = useState("");
   const [pathTouched, setPathTouched] = useState(false);
-  const [start, setStart] = useState(true);
+  /** Undefined until it is ticked or unticked: then qBittorrent's "add stopped" option decides. */
+  const [start, setStart] = useState<boolean>();
   const [sequential, setSequential] = useState(false);
   const [tags, setTags] = useState("");
   const [rename, setRename] = useState("");
@@ -144,7 +148,7 @@ export function AddTorrentDialog() {
     setCategory(NONE);
     setSavePath("");
     setPathTouched(false);
-    setStart(true);
+    setStart(undefined);
     setSequential(false);
     setTags("");
     setRename("");
@@ -161,8 +165,11 @@ export function AddTorrentDialog() {
   }, [state.open, state.files, state.links]);
 
   // The save path follows the category until it is edited
-  const categoryPath = category !== NONE ? data?.categories[category]?.savePath : undefined;
-  const shownPath = pathTouched ? savePath : categoryPath || defaultPath.data || "";
+  const suggestedPath =
+    category !== NONE && defaultPath.data !== undefined
+      ? categorySavePath(category, data?.categories ?? {}, defaultPath.data)
+      : (defaultPath.data ?? "");
+  const shownPath = pathTouched ? savePath : suggestedPath;
 
   const linkList = links
     .split("\n")
@@ -203,20 +210,33 @@ export function AddTorrentDialog() {
 
   const close = () => addDialogStore.set((s) => ({ ...s, open: false }));
 
+  /**
+   * qBittorrent puts a torrent into its category's folder only when it manages the folder itself
+   * (initLoadTorrentParams and suggestedSavePath in sessionimpl.cpp), and a given path turns that
+   * off. So with manual management the path the dialog shows is sent.
+   */
+  const savePathToSend = (options: Record<string, unknown>) => {
+    if (pathTouched && savePath.trim()) return savePath.trim();
+    const managed = autoTmm === DEFAULT ? options.auto_tmm_enabled === true : autoTmm === "true";
+    return category !== NONE && !managed ? suggestedPath || undefined : undefined;
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
+    const options: Record<string, unknown> =
+      prefs ?? (await queryClient.fetchQuery(preferencesQuery).catch(() => ({})));
     const mbps = (v: string) => (v.trim() ? Math.round(Number(v.replace(",", ".")) * 1000 * 1000) : undefined);
     const result = await run(
       () =>
         api.add({
+          savepath: savePathToSend(options),
+          stopped: !(start ?? options.add_stopped_enabled !== true),
           urls: tab === "link" ? linkList : undefined,
           downloader: tab === "link" && linkList[0] === state.links.trim() ? state.downloader : undefined,
           files: tab === "file" ? files : undefined,
           category: category === NONE ? undefined : category,
-          savepath: pathTouched && savePath.trim() ? savePath.trim() : undefined,
-          stopped: !start,
           sequentialDownload: sequential || undefined,
           tags: tags
             .split(",")
@@ -407,7 +427,11 @@ export function AddTorrentDialog() {
           </div>
 
           <div className="flex flex-col gap-3">
-            <CheckField checked={start} onChange={setStart} label={m.add_start()} />
+            <CheckField
+              checked={start ?? prefs?.add_stopped_enabled !== true}
+              onChange={setStart}
+              label={m.add_start()}
+            />
             <CheckField
               checked={sequential}
               onChange={setSequential}

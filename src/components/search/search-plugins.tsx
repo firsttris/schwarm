@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { confirm } from "@/lib/confirm";
 import { m } from "@/paraglide/messages.js";
 import { useSearchPlugins } from "./search-page";
 
@@ -101,9 +102,15 @@ export function SearchPluginsSection() {
                   size="icon-sm"
                   aria-label={m.delete_name({ name: p.fullName })}
                   onClick={() =>
-                    run(() => api.uninstallSearchPlugins([p.name]), {
-                      invalidate: key,
-                      success: m.toast_plugin_removed({ name: p.fullName }),
+                    confirm({
+                      title: m.feed_remove_title({ name: p.fullName }),
+                      text: m.plugin_remove_text(),
+                      action: m.remove(),
+                      onConfirm: () =>
+                        run(() => api.uninstallSearchPlugins([p.name]), {
+                          invalidate: key,
+                          success: m.toast_plugin_removed({ name: p.fullName }),
+                        }),
                     })
                   }
                 >

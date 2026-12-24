@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { confirm } from "@/lib/confirm";
 import { manageStore } from "@/lib/manage";
 import { categoryTree, countBy, matchesCategory, matchesTag } from "@/lib/torrents";
 import { cn } from "@/lib/utils";
@@ -117,14 +118,32 @@ export function CategoriesDialog() {
   };
 
   const removeUnused = () => {
-    if (state.tab === "categories") {
-      const names = unusedCategories.map((c) => c.name);
-      if (names.length)
-        void run(() => api.removeCategories(names), { success: m.toast_unused_removed({ n: names.length }) });
-    } else if (unusedTags.length) {
-      void run(() => api.deleteTags(unusedTags), { success: m.toast_unused_removed({ n: unusedTags.length }) });
-    }
+    const names = state.tab === "categories" ? unusedCategories.map((c) => c.name) : unusedTags;
+    const remove = state.tab === "categories" ? api.removeCategories : api.deleteTags;
+    if (!names.length) return;
+    confirm({
+      title: m.unused_remove_title({ n: names.length }),
+      text: names.join(", "),
+      action: m.delete(),
+      onConfirm: () => run(() => remove(names), { success: m.toast_unused_removed({ n: names.length }) }),
+    });
   };
+
+  const removeCategory = (name: string) =>
+    confirm({
+      title: m.category_delete_title({ name }),
+      text: m.category_delete_text(),
+      action: m.delete(),
+      onConfirm: () => run(() => api.removeCategories([name]), { success: m.toast_category_removed({ name }) }),
+    });
+
+  const removeTag = (name: string) =>
+    confirm({
+      title: m.tag_delete_title({ name }),
+      text: m.tag_delete_text(),
+      action: m.delete(),
+      onConfirm: () => run(() => api.deleteTags([name]), { success: m.toast_tag_removed({ name }) }),
+    });
 
   const addTag = (event: FormEvent) => {
     event.preventDefault();
@@ -205,9 +224,7 @@ export function CategoriesDialog() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={m.delete_name({ name: c.name })}
-                    onClick={() =>
-                      run(() => api.removeCategories([c.name]), { success: m.toast_category_removed({ name: c.name }) })
-                    }
+                    onClick={() => removeCategory(c.name)}
                   >
                     <Trash2Icon className="text-muted-foreground" />
                   </Button>
@@ -241,7 +258,7 @@ export function CategoriesDialog() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={m.delete_name({ name: tag })}
-                    onClick={() => run(() => api.deleteTags([tag]), { success: m.toast_tag_removed({ name: tag }) })}
+                    onClick={() => removeTag(tag)}
                   >
                     <Trash2Icon className="text-muted-foreground" />
                   </Button>

@@ -15,7 +15,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Set location, rename, rename files (several, with pattern) | Context menu; set location and the torrent name in a simple dialog, file renaming as its own dialog | 1 (menu, location, name), 2 (files) |
 | Category and tags | Context menu with submenus, bulk actions | 1 |
 | Automatic torrent management, super seeding, sequential download, first/last piece first | Context menu → "Erweitert" as checkbox items | 1 |
-| Per-torrent limits: download, upload, ratio and seeding time | Context menu → "Limits …" (one dialog for all) | 2 |
+| Per-torrent limits: download, upload, ratio and seeding time | Context menu → "Limits …" (one dialog for all); for several torrents only what was changed is sent, different values show as "verschieden" | 2 |
 | Force recheck, force reannounce | Context menu | 1 |
 | Queue: top, up, down, bottom | Context menu → "Warteschlange" (shown when queueing is on); drag rows while sorted by the "Warteschlange" column | 1 (menu), 2 (drag) |
 | Copy: name, info hash v1/v2, magnet, torrent ID, comment, content path | Context menu → "Kopieren" | 1 |
@@ -45,7 +45,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
 | .torrent files, links (several; magnet, HTTP, info hash) | Dialog, drag & drop anywhere | 1 |
-| Category, save path, start | Dialog, visible | 1 |
+| Category, save path, start | Dialog, visible; the folder of the category is sent when qBittorrent does not manage it itself; "Sofort starten" follows `add_stopped_enabled` | 1 |
 | Free space at the save path (`app/getFreeSpaceAtPath`) | Below "Speichern in", a warning when the torrent does not fit | 7 |
 | Save the .torrent of a magnet link (`torrents/saveMetadata`) | Download icon in the preview once the metadata is in | 7 |
 | Path suggestions (`app/getDirectoryContent`, pathAutofill.js) | Every path field (add dialog, location, categories, RSS rules, settings, torrent creator): folders of the typed folder | 7 |
@@ -60,9 +60,9 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Search plugins: install (URL or path), update, enable, uninstall | Settings → "Suche & RSS" | 3 |
 | RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
 | RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
-| Create, edit, delete categories and tags, remove unused | Dialog "Kategorien und Tags" from the sidebar group buttons and the app menu | 2 |
+| Create, edit, delete categories and tags, remove unused | Dialog "Kategorien und Tags" from the sidebar group buttons and the app menu; deleting asks first (as for feeds, RSS rules and search plugins) | 2 |
 | Global speed limits and alternative limits (turtle), schedule | Header: speed button with a menu ("Langsamer Modus"), "Limits bearbeiten …" dialog with the schedule | 2 |
-| Connection status, external IP, DHT nodes, free disk space | Sidebar card; badge on the phone | 1 |
+| Connection status, external IP, DHT nodes, free disk space | Sidebar card; badge on the phone; a banner above every page while qBittorrent does not answer | 1 |
 | Schwarm's own: installable app (docs/spec.md: PWA) | `manifest.json` with relative start and scope, icons (`bun run icons`), `sw.js` from `sw/service-worker.js`: the page network first, hashed assets from the cache, never the API; only in a secure context | 7 |
 | Log (execution log, banned peers) | Settings → "Protokoll": messages (`log/main`, only what is new per poll) filtered by kind and text, newest first; tab "Gesperrte Peers" (`log/peers`) | 6 |
 | Statistics | Page "Statistik": overall speed of the last minutes, all-time and session figures, disk cache and queue, tracker announces (`server_state` of `sync/maindata`), running time (`app/processInfo`) | 6 |

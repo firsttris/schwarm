@@ -13,7 +13,8 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 - **Actions** in the context menu, the row menu and the toolbar: start, stop, force start, category,
   tags, set location, rename, queue, automatic management, sequential download, first and last
   pieces first, super seeding, recheck, reannounce, copy (name, hashes, magnet link, path),
-  export .torrent, remove with or without files, and limits (speed, ratio, seeding time).
+  export .torrent, remove with or without files, and limits (speed, ratio, seeding time); with
+  several torrents selected, the limits dialog changes only what you edit.
 - **Queue**: move up and down from the menu, or drag rows while sorted by queue position.
 - **Keyboard**: arrows, Shift and Ctrl to select, Space to start or stop, Del to remove, F2 to
   rename, Enter for the details.
@@ -48,6 +49,8 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 ## Everywhere
 
 - **Phone layout** with list, full-screen details, long press for the actions and a bottom tab bar.
+- **Says when the figures are old**: a banner while qBittorrent does not answer, and it recovers by
+  itself.
 - **Light, dark or system**, German and English (follows the browser).
 - **Login** only when qBittorrent asks for it (not on whitelisted networks).
 - **As an app** on the phone or desktop: "Add to home screen" or "Install". Over HTTPS (e.g. behind

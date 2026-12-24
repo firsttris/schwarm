@@ -37,6 +37,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openAddDialog } from "@/lib/add-dialog";
+import { confirm } from "@/lib/confirm";
 import { formatDate, formatRelative } from "@/lib/format";
 import {
   type ArticleEntry,
@@ -179,6 +180,17 @@ export function FeedsView() {
       },
     });
 
+  const remove = (path: string, name: string, text: string) =>
+    confirm({
+      title: m.feed_remove_title({ name }),
+      text,
+      action: m.remove(),
+      onConfirm: () => {
+        if (selectedFeed === path || selectedFeed.startsWith(`${path}${RSS_SEPARATOR}`)) setSelectedFeed(ALL);
+        void run(() => api.rssRemoveItem(path), { success: m.toast_feed_removed({ name }), invalidate: key });
+      },
+    });
+
   const feedMenu = (f: FeedEntry) => (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -215,16 +227,7 @@ export function FeedsView() {
           {m.rss_edit_url()}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={() => {
-            if (selectedFeed === f.path) setSelectedFeed(ALL);
-            void run(() => api.rssRemoveItem(f.path), {
-              success: m.toast_feed_removed({ name: f.name }),
-              invalidate: key,
-            });
-          }}
-        >
+        <DropdownMenuItem variant="destructive" onSelect={() => remove(f.path, f.name, m.feed_remove_text())}>
           {m.remove()}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -277,7 +280,7 @@ export function FeedsView() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    onSelect={() => run(() => api.rssRemoveItem(folder), { invalidate: key })}
+                    onSelect={() => remove(folder, folder.split(RSS_SEPARATOR).pop() ?? folder, m.folder_remove_text())}
                   >
                     {m.remove()}
                   </DropdownMenuItem>

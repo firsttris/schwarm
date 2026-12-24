@@ -9,6 +9,7 @@ import { kindLabel } from "@/lib/labels";
 import { statusKind } from "@/lib/torrents";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
+import { NotLoaded } from "../connection";
 import { mainSpeed } from "./columns";
 import { contextKit, TorrentMenuItems } from "./torrent-actions";
 
@@ -32,7 +33,16 @@ function statusLine(t: Torrent): { text: string; right: string; bad: boolean } {
 }
 
 /** The phone list (docs/mockup/PhoneListe.dc.html): tap opens the details, long press the actions. */
-export function PhoneList({ table, onOpen }: { table: Table<Torrent>; onOpen: (hash: string) => void }) {
+export function PhoneList({
+  table,
+  loaded,
+  onOpen,
+}: {
+  table: Table<Torrent>;
+  /** False until qBittorrent sent the list for the first time. */
+  loaded: boolean;
+  onOpen: (hash: string) => void;
+}) {
   const rows = table.getPrePaginationRowModel().rows;
   const listRef = useRef<HTMLDivElement>(null);
   const virtualizer = useWindowVirtualizer({
@@ -44,7 +54,11 @@ export function PhoneList({ table, onOpen }: { table: Table<Torrent>; onOpen: (h
   const items = virtualizer.getVirtualItems();
 
   if (!rows.length) {
-    return <p className="border-t px-4 py-12 text-center text-muted-foreground">{m.no_torrents()}</p>;
+    return (
+      <p className="border-t px-4 py-12 text-center text-muted-foreground">
+        {loaded ? m.no_torrents() : <NotLoaded />}
+      </p>
+    );
   }
 
   return (

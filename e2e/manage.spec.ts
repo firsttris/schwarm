@@ -24,6 +24,39 @@ test("limits dialog sets speed and share limits", async ({ page }) => {
   await expect(dialog.getByRole("textbox", { name: "Bis Ratio" })).toHaveValue("1.5");
 });
 
+test("limits of several torrents: only what was changed is sent", async ({ page }) => {
+  const debian = String((await serverTorrent(page, "debian")).hash);
+  await page.request.post("./api/v2/torrents/setDownloadLimit", { form: { hashes: debian, limit: 3_000_000 } });
+  await page.request.post("./api/v2/torrents/setShareLimits", {
+    form: {
+      hashes: debian,
+      ratioLimit: 2,
+      seedingTimeLimit: -1,
+      inactiveSeedingTimeLimit: -1,
+      shareLimitAction: "Remove",
+      shareLimitsMode: "MatchAny",
+    },
+  });
+  await openTorrents(page);
+  await row(page, "debian").getByRole("checkbox").click();
+  await row(page, "Fedora").getByRole("checkbox").click();
+  await row(page, "Fedora").click({ button: "right", delay: 50 });
+  await page.getByRole("menuitem", { name: "Limits …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Limits" });
+  await expect(dialog.getByLabel("Download")).toHaveAttribute("placeholder", "verschieden");
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await dialog.getByLabel("Upload").fill("1");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Limits gespeichert")).toBeVisible();
+  expect(await serverTorrent(page, "debian")).toMatchObject({
+    dl_limit: 3_000_000,
+    up_limit: 1_000_000,
+    ratio_limit: 2,
+    share_limit_action: "Remove",
+  });
+  expect(await serverTorrent(page, "Fedora")).toMatchObject({ dl_limit: 0, up_limit: 1_000_000, ratio_limit: -2 });
+});
+
 test("speed menu switches the slow mode and edits the limits", async ({ page }) => {
   await openTorrents(page);
   await page.getByTestId("global-speeds").click();
@@ -72,6 +105,9 @@ test("categories and tags: create, edit, delete, remove unused", async ({ page }
   await expect(dialog.getByTestId("category-list")).toContainText("/data/linux");
 
   await dialog.getByRole("button", { name: "Unbenutzte entfernen" }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Filme/4K, Serien");
+  await question.getByRole("button", { name: "Löschen" }).click();
   await expect(dialog.getByTestId("category-list")).not.toContainText("Serien");
   await expect(dialog.getByTestId("category-list")).not.toContainText("Filme/4K");
 
@@ -80,7 +116,13 @@ test("categories and tags: create, edit, delete, remove unused", async ({ page }
   await dialog.getByRole("button", { name: "Tag", exact: true }).click();
   await expect(dialog.getByTestId("tag-list")).toContainText("Später");
   await dialog.getByRole("button", { name: "Archiv löschen" }).click();
+  await expect(question).toContainText("Tag Archiv löschen?");
+  await question.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog.getByTestId("tag-list")).toContainText("Archiv");
+  await dialog.getByRole("button", { name: "Archiv löschen" }).click();
+  await question.getByRole("button", { name: "Löschen" }).click();
   await expect(dialog.getByTestId("tag-list")).not.toContainText("Archiv");
+  await expect(question).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-sidebar=sidebar]").getByRole("link", { name: "Später" })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { categorySavePath } from "../src/lib/categories";
 import { matchRule } from "../src/lib/rss-match";
 import { fixtureCategories, fixtureTags, type MockTorrent, makeFixtures, units } from "./fixtures";
 import { makePreferences } from "./preferences-fixture";
@@ -537,9 +538,17 @@ export function createMockApi(initial: MockOptions = {}) {
       ...(p.files ?? []).map((f) => f.name.replace(/\.torrent$/, "")),
     ];
     const category = p.get("category") ?? "";
+    // The category's folder only with automatic management or the option for it
+    // (suggestedSavePath and initLoadTorrentParams in sessionimpl.cpp)
+    const savepath = p.get("savepath") ?? "";
+    const autoTmm = p.has("autoTMM") ? p.get("autoTMM") === "true" : !savepath && prefs.auto_tmm_enabled === true;
+    const suggested =
+      autoTmm || prefs.use_category_paths_in_manual_mode === true
+        ? categorySavePath(category, categories, "/downloads")
+        : "/downloads";
     for (const name of names) {
       addCounter++;
-      const stopped = p.get("stopped") === "true";
+      const stopped = p.has("stopped") ? p.get("stopped") === "true" : prefs.add_stopped_enabled === true;
       torrents.push({
         hash: (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40),
         name: p.get("rename") || name,
@@ -558,12 +567,12 @@ export function createMockApi(initial: MockOptions = {}) {
         added_ago: 0,
         time_active: 0,
         piece_size: 4 * 1024 * 1024,
-        save_path: p.get("savepath") || categories[category]?.savePath || "/downloads",
+        save_path: (!autoTmm && savepath) || suggested,
         comment: "",
         created_by: "",
         seq_dl: p.get("sequentialDownload") === "true",
         f_l_piece_prio: p.get("firstLastPiecePrio") === "true",
-        auto_tmm: p.get("autoTMM") === "true",
+        auto_tmm: autoTmm,
         files: (p.get("filePriorities") ?? "")
           .split(",")
           .filter(Boolean)
@@ -828,9 +837,12 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "torrents/removeCategories":
+        // with the subcategories; torrents move to the parent (removeCategory in sessionimpl.cpp)
         for (const name of (p.get("categories") ?? "").split("\n")) {
-          delete categories[name];
-          for (const t of torrents) if (t.category === name) t.category = "";
+          const within = (c: string) => `${c}/`.startsWith(`${name}/`);
+          for (const c of Object.keys(categories)) if (within(c)) delete categories[c];
+          for (const t of torrents)
+            if (within(t.category)) t.category = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "";
         }
         return ok();
       case "torrents/createTags":
