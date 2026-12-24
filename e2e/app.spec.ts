@@ -30,6 +30,39 @@ test("switches between light, dark and system", async ({ page }) => {
   await expect(html).toHaveClass(/dark/);
 });
 
+test("says when qBittorrent stops answering, and recovers", async ({ page }) => {
+  await openTorrents(page);
+  await expect(page.getByTestId("offline-banner")).toHaveCount(0);
+  await page.route("**/api/v2/**", (route) => route.abort());
+  await expect(page.getByTestId("offline-banner")).toContainText("Die Angaben sind von", { timeout: 10_000 });
+  await expect(page.getByTestId("connection-card")).toContainText("qBittorrent antwortet nicht");
+  await page.unroute("**/api/v2/**");
+  await expect(page.getByTestId("offline-banner")).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("says so too when the device itself has no network", async ({ page, context }) => {
+  await openTorrents(page);
+  await context.setOffline(true);
+  await expect(page.getByTestId("offline-banner")).toContainText("Die Angaben sind von", { timeout: 10_000 });
+  await context.setOffline(false);
+  await expect(page.getByTestId("offline-banner")).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("waits for qBittorrent instead of showing an empty list", async ({ page }) => {
+  // no answer yet
+  await page.route("**/api/v2/**", () => undefined);
+  await page.goto("./");
+  await expect(page.getByTestId("torrent-table")).toContainText("Torrents werden geladen");
+  // not there at all
+  await page.unroute("**/api/v2/**");
+  await page.route("**/api/v2/**", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByTestId("offline-banner")).toContainText("Läuft das Programm", { timeout: 10_000 });
+  await expect(page.getByTestId("summary")).toHaveText("qBittorrent antwortet nicht");
+  await page.unroute("**/api/v2/**");
+  await expect(page.getByTestId("torrent-row")).toHaveCount(10, { timeout: 15_000 });
+});
+
 test("settings keep density and columns in the browser", async ({ page }) => {
   await openTorrents(page);
   await page.locator("[data-sidebar=sidebar]").getByRole("link", { name: "Einstellungen" }).click();
@@ -37,9 +70,9 @@ test("settings keep density and columns in the browser", async ({ page }) => {
   await page.getByRole("link", { name: "Oberfläche" }).click();
   await expect(page.getByRole("heading", { name: "Oberfläche" })).toBeVisible();
   await page.getByLabel("Kompakt").check();
-  await page.getByLabel("Ratio").uncheck();
+  await page.getByLabel("Ratio", { exact: true }).uncheck();
   await page.locator("[data-sidebar=sidebar]").getByRole("link", { name: "Alle" }).click();
-  await expect(page.getByRole("columnheader", { name: "Ratio" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Ratio", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("torrent-row").first()).toHaveCSS("height", "40px");
 });
 

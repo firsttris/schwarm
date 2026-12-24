@@ -1,5 +1,6 @@
+import { categorySavePath } from "../src/lib/categories";
 import { matchRule } from "../src/lib/rss-match";
-import { fixtureCategories, fixtureTags, type MockTorrent, makeFixtures, units } from "./fixtures";
+import { fixtureCategories, fixtureTags, type MockCategory, type MockTorrent, makeFixtures, units } from "./fixtures";
 import { makePreferences } from "./preferences-fixture";
 import { type MockFeed, type MockFolder, makeRssRules, makeRssTree } from "./rss-fixtures";
 import { type MockPlugin, type MockResult, makePlugins, searchCorpus } from "./search-fixtures";
@@ -33,7 +34,48 @@ export interface MockOptions {
   now?: number;
   /** Behave like a qBittorrent without Python: search/start answers 409. */
   noPython?: boolean;
+  /** Behave like an older qBittorrent, by its WebAPI version (2.11.2 is 5.0, 2.15.1 is 5.2). */
+  webapi?: string;
 }
+
+/** What came later than 5.0, by WebAPI version (the controllers at release-5.0.0 … 5.3.0). */
+const endpointSince: Record<string, string> = {
+  "app/cookies": "2.11.4",
+  "app/setCookies": "2.11.4",
+  "torrents/addWebSeeds": "2.11.4",
+  "torrents/editWebSeed": "2.11.4",
+  "torrents/removeWebSeeds": "2.11.4",
+  "torrents/fetchMetadata": "2.11.9",
+  "torrents/parseMetadata": "2.11.9",
+  "torrents/saveMetadata": "2.11.9",
+  "torrents/setComment": "2.12.1",
+  "clientdata/load": "2.13.1",
+  "clientdata/store": "2.13.1",
+  "app/rotateAPIKey": "2.14.1",
+  "app/deleteAPIKey": "2.14.1",
+  "rss/setFeedRefreshInterval": "2.15.1",
+  "app/processInfo": "2.15.1",
+  "app/getFreeSpaceAtPath": "2.15.2",
+  "torrents/downloadFile": "2.16.0",
+  "transfer/pauseSession": "2.16.2",
+  "transfer/resumeSession": "2.16.2",
+};
+const notIn50 = [
+  "connections_count",
+  "connections_limit",
+  "created_by",
+  "creation_date",
+  "piece_size",
+  "pieces_have",
+  "pieces_num",
+  "share_limit_action",
+  "share_limits_mode",
+  "total_wasted",
+  "has_tracker_warning",
+  "has_tracker_error",
+  "has_other_announce_error",
+];
+const older = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) < 0;
 
 type Json = Record<string, unknown>;
 
@@ -43,7 +85,7 @@ const SID = "mock-session";
 export function createMockApi(initial: MockOptions = {}) {
   let options: Required<MockOptions>;
   let torrents: MockTorrent[];
-  let categories: Record<string, { name: string; savePath: string }>;
+  let categories: Record<string, MockCategory>;
   let tags: string[];
   let snapshots: Map<number, Json>;
   let lastRid: number;
@@ -66,6 +108,7 @@ export function createMockApi(initial: MockOptions = {}) {
   let cookies: MockCookie[];
   let creatorTasks: MockCreatorTask[];
   let creatorCounter: number;
+  let clientData: Json;
 
   function reset(next: MockOptions = {}) {
     options = {
@@ -73,6 +116,7 @@ export function createMockApi(initial: MockOptions = {}) {
       frozen: next.frozen ?? initial.frozen ?? false,
       now: next.now ?? initial.now ?? Math.floor(Date.now() / 1000),
       noPython: next.noPython ?? initial.noPython ?? false,
+      webapi: next.webapi ?? initial.webapi ?? "2.16.2",
     };
     torrents = makeFixtures();
     categories = structuredClone(fixtureCategories);
@@ -96,6 +140,8 @@ export function createMockApi(initial: MockOptions = {}) {
     cookies = makeCookies(options.now);
     creatorTasks = [];
     creatorCounter = 0;
+    clientData = {};
+    if (older(options.webapi, "2.16.0")) delete prefs.torrent_files_backup_enabled;
   }
   reset();
 
@@ -134,6 +180,25 @@ export function createMockApi(initial: MockOptions = {}) {
     }
     let k = 0;
     torrents = torrents.map((t) => (t.progress < 1 ? next[k++]! : t));
+  }
+
+  /** The options of torrents/createCategory and editCategory, as maindata sends them back. */
+  function categoryOptions(p: URLSearchParams): Json {
+    const out: Json = {};
+    const set = (param: string, key: string, value: (v: string) => unknown) => {
+      const v = p.get(param);
+      if (v !== null) out[key] = value(v);
+    };
+    set("savePath", "savePath", String);
+    set("downloadPathEnabled", "download_path", (v) =>
+      v === "" ? null : v === "true" ? (p.get("downloadPath") ?? "") : false,
+    );
+    set("ratioLimit", "ratio_limit", Number);
+    set("seedingTimeLimit", "seeding_time_limit", Number);
+    set("inactiveSeedingTimeLimit", "inactive_seeding_time_limit", Number);
+    set("shareLimitAction", "share_limit_action", String);
+    set("shareLimitsMode", "share_limits_mode", String);
+    return out;
   }
 
   function wanted(t: MockTorrent): number {
@@ -229,7 +294,9 @@ export function createMockApi(initial: MockOptions = {}) {
     const torrentMap: Json = {};
     const trackerMap: Record<string, string[]> = {};
     for (const t of torrents) {
-      torrentMap[t.hash] = serialize(t);
+      const json = serialize(t);
+      if (older(options.webapi, "2.11.7")) for (const key of notIn50) delete json[key];
+      torrentMap[t.hash] = json;
       for (const tr of t.trackers) {
         trackerMap[tr.url] = [...(trackerMap[tr.url] ?? []), t.hash];
       }
@@ -254,6 +321,8 @@ export function createMockApi(initial: MockOptions = {}) {
         last_external_address_v6: "",
         free_space_on_disk: 412 * units.GB,
         queueing: true,
+        // optional and off by default until 5.2 (WebAPI 2.15.0), then always on
+        ...(older(options.webapi, "2.15.0") ? { use_subcategories: false } : {}),
         refresh_interval: 1500,
         use_alt_speed_limits: altSpeed,
         session_state: sessionPaused,
@@ -448,6 +517,7 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       out[name] = {
         uid: item.uid,
+        ...(item.refreshInterval ? { refreshInterval: item.refreshInterval } : {}),
         url: item.url,
         ...(withData
           ? {
@@ -537,9 +607,17 @@ export function createMockApi(initial: MockOptions = {}) {
       ...(p.files ?? []).map((f) => f.name.replace(/\.torrent$/, "")),
     ];
     const category = p.get("category") ?? "";
+    // The category's folder only with automatic management or the option for it
+    // (suggestedSavePath and initLoadTorrentParams in sessionimpl.cpp)
+    const savepath = p.get("savepath") ?? "";
+    const autoTmm = p.has("autoTMM") ? p.get("autoTMM") === "true" : !savepath && prefs.auto_tmm_enabled === true;
+    const suggested =
+      autoTmm || prefs.use_category_paths_in_manual_mode === true
+        ? categorySavePath(category, categories, "/downloads", { subcategories: !older(options.webapi, "2.15.0") })
+        : "/downloads";
     for (const name of names) {
       addCounter++;
-      const stopped = p.get("stopped") === "true";
+      const stopped = p.has("stopped") ? p.get("stopped") === "true" : prefs.add_stopped_enabled === true;
       torrents.push({
         hash: (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40),
         name: p.get("rename") || name,
@@ -558,12 +636,12 @@ export function createMockApi(initial: MockOptions = {}) {
         added_ago: 0,
         time_active: 0,
         piece_size: 4 * 1024 * 1024,
-        save_path: p.get("savepath") || categories[category]?.savePath || "/downloads",
+        save_path: (!autoTmm && savepath) || suggested,
         comment: "",
         created_by: "",
         seq_dl: p.get("sequentialDownload") === "true",
         f_l_piece_prio: p.get("firstLastPiecePrio") === "true",
-        auto_tmm: p.get("autoTMM") === "true",
+        auto_tmm: autoTmm,
         files: (p.get("filePriorities") ?? "")
           .split(",")
           .filter(Boolean)
@@ -605,6 +683,7 @@ export function createMockApi(initial: MockOptions = {}) {
     const p = await params(req, url);
     const list = () => selected(p.get("hashes"));
     const ok = () => text("");
+    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
 
     switch (endpoint) {
       case "auth/logout":
@@ -613,7 +692,7 @@ export function createMockApi(initial: MockOptions = {}) {
       case "app/version":
         return text("v5.3.0");
       case "app/webapiVersion":
-        return text("2.16.2");
+        return text(options.webapi);
       case "app/defaultSavePath":
         return text("/downloads");
       case "sync/maindata":
@@ -814,23 +893,42 @@ export function createMockApi(initial: MockOptions = {}) {
           };
         }
         return ok();
+      case "torrents/setComment":
+        for (const t of list()) t.comment = (p.get("comment") ?? "").trim();
+        return ok();
+      case "clientdata/load": {
+        const keys = JSON.parse(p.get("keys") || "null") as string[] | null;
+        return json(Object.fromEntries(Object.entries(clientData).filter(([k]) => !keys || keys.includes(k))));
+      }
+      case "clientdata/store":
+        // null removes an entry (clientdatastorage.cpp, storeData)
+        for (const [k, v] of Object.entries(JSON.parse(p.get("data") ?? "{}") as Json)) {
+          if (v === null) delete clientData[k];
+          else clientData[k] = v;
+        }
+        return ok();
       case "torrents/createCategory": {
         const name = p.get("category") ?? "";
         if (!name || categories[name]) return text("Conflict", 409);
-        categories[name] = { name, savePath: p.get("savePath") ?? "" };
+        categories[name] = { name, savePath: "", ...categoryOptions(p) };
         return ok();
       }
       case "torrents/editCategory": {
         const name = p.get("category") ?? "";
         const category = categories[name];
         if (!category) return text("Conflict", 409);
-        category.savePath = p.get("savePath") ?? category.savePath;
+        // before 5.3 what is not sent is reset (editCategoryAction at release-5.0.0 … 5.2.0)
+        if (older(options.webapi, "2.16.2")) category.download_path = null;
+        Object.assign(category, categoryOptions(p));
         return ok();
       }
       case "torrents/removeCategories":
+        // with the subcategories; torrents move to the parent (removeCategory in sessionimpl.cpp)
         for (const name of (p.get("categories") ?? "").split("\n")) {
-          delete categories[name];
-          for (const t of torrents) if (t.category === name) t.category = "";
+          const within = (c: string) => `${c}/`.startsWith(`${name}/`);
+          for (const c of Object.keys(categories)) if (within(c)) delete categories[c];
+          for (const t of torrents)
+            if (within(t.category)) t.category = name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : "";
         }
         return ok();
       case "torrents/createTags":
@@ -1046,6 +1144,12 @@ export function createMockApi(initial: MockOptions = {}) {
         item.url = p.get("url") ?? item.url;
         return ok();
       }
+      case "rss/setFeedRefreshInterval": {
+        const item = rssFind(p.get("path") ?? "");
+        if (item?.kind !== "feed") return text("Conflict", 409);
+        item.refreshInterval = Number(p.get("refreshInterval")) || undefined;
+        return ok();
+      }
       case "rss/removeItem": {
         const { parent, name } = rssParent(p.get("path") ?? "");
         if (!parent || !name || !parent.children[name]) return text("Conflict", 409);
@@ -1184,9 +1288,13 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "torrents/removeTrackers": {
-        const t = find(p.get("hash"));
         const rm = (p.get("urls") ?? "").split("|");
-        if (t) t.trackers = t.trackers.filter((x) => !rm.includes(x.url));
+        // 5.0 takes the URLs as they are (removeTrackersAction at release-5.0.0)
+        if (!older(options.webapi, "2.11.4")) rm.splice(0, rm.length, ...rm.map(decodeURIComponent));
+        const which = p.get("hash") ?? "";
+        const many = !older(options.webapi, "2.11.9");
+        const all = many && which === "*" ? torrents : many ? which.split("|").map(find) : [find(which)];
+        for (const t of all) if (t) t.trackers = t.trackers.filter((x) => !rm.includes(x.url));
         return ok();
       }
       case "torrents/addWebSeeds": {
@@ -1311,6 +1419,14 @@ export function createMockApi(initial: MockOptions = {}) {
     if (url.pathname === "/__mock/reset") {
       const body = req.method === "POST" ? ((await req.json().catch(() => ({}))) as MockOptions) : {};
       reset(body);
+      return json({ ok: true });
+    }
+    // POST /__mock/finish {"hash":"…"}: the download of a torrent finishes
+    if (url.pathname === "/__mock/finish") {
+      const { hash } = (await req.json()) as { hash: string };
+      const t = find(hash);
+      if (!t) return text("Not Found", 404);
+      Object.assign(t, { progress: 1, completed: t.size, amount_left: 0, state: "stalledUP", completion_on: now() });
       return json({ ok: true });
     }
     if (url.pathname.startsWith("/api/v2/")) return handleApi(req, url, url.pathname.slice("/api/v2/".length));

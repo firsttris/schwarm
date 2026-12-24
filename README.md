@@ -35,8 +35,8 @@ else to run.
 </div>
 
 > [!NOTE]
-> **qBittorrent 5.x:** Schwarm is built against qBittorrent 5.3 (WebUI API 2.16); 5.0 and newer should
-> work. qBittorrent 4.x uses older API names for start and stop and is not supported.
+> **qBittorrent 5.x:** Schwarm is built against qBittorrent 5.3 (WebUI API 2.16); with 5.0 to 5.2 it
+> hides what they cannot do yet. qBittorrent 4.x uses older API names for start and stop and is not supported.
 
 ## Why Schwarm?
 
@@ -54,7 +54,8 @@ NAS, Docker (`linuxserver/qbittorrent`), behind a VPN container such as gluetun.
   "Sequential download"), colour only where it means something (errors, connection state)
 - **Fast with thousands of torrents**: virtualised list, incremental updates from qBittorrent,
   nothing reloaded that did not change
-- **Made for the phone too**: list, full-screen details, long press for actions, bottom tab bar
+- **Made for the phone too**: search, sorting, full-screen details, long press for actions, several
+  torrents at once, bottom tab bar
 - **Nothing to run**: a folder of static files that qBittorrent serves as its alternative WebUI
 
 ## Features
@@ -63,7 +64,7 @@ In short per area; the details are on the linked page of the [documentation](htt
 
 | Area | What Schwarm does |
 |---|---|
-| 📋 [Torrent list](https://firsttris.github.io/schwarm/guide.html#torrent-list) | Data table with 25 columns to choose from; filters for status, categories, tags and trackers, a filter field for name, path or hash (also as a regular expression); every action in the context menu, row menu and toolbar; queue by drag and drop; keyboard shortcuts |
+| 📋 [Torrent list](https://firsttris.github.io/schwarm/guide.html#torrent-list) | Data table with 38 columns to choose from; filters for status, categories, tags and trackers, a filter field for name, path or hash (also as a regular expression); every action in the context menu, row menu and toolbar; queue by drag and drop; quick search with `/`; keyboard shortcuts; a notification when a download has finished |
 | 🔎 [Details](https://firsttris.github.io/schwarm/guide.html#details) | Speed chart, key figures and pieces bar; file tree with priorities, renaming many files at once with a preview, downloading finished files into the browser; peers and trackers |
 | ➕ [Adding torrents](https://firsttris.github.io/schwarm/guide.html#adding-torrents) | Magnet links, URLs and .torrent files, several at once or dropped anywhere; size and file list before the download starts; folders on the server as suggestions with their free space |
 | ⚙️ [Organising and speed](https://firsttris.github.io/schwarm/guide.html#organising-and-speed) | Categories and tags in one dialog; slow mode with one click, limits and a schedule; start all, stop all |
@@ -174,8 +175,8 @@ Yes. With `linuxserver/qbittorrent` add `DOCKER_MODS=tristanteu/schwarm:latest` 
 <details>
 <summary><b>Which qBittorrent version do I need?</b></summary>
 
-It is built against qBittorrent 5.3 (WebUI API 2.16). qBittorrent 5.0 and newer should work; 4.x uses
-older API names for start and stop.
+It is built against qBittorrent 5.3 (WebUI API 2.16). With 5.0 to 5.2 it hides what they cannot do yet,
+for example downloading files in the browser (5.3) or choosing files before the start (5.2). 4.x uses older API names for start and stop.
 </details>
 
 <details>

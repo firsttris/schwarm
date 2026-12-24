@@ -1,23 +1,21 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   getCoreRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   type RowSelectionState,
-  type SortingState,
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { FilterIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMaindata } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
-import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useElementWidth } from "@/hooks/use-element-width";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { kindLabel, statusLabel } from "@/lib/labels";
 import { lazyNamed, WhenUsed } from "@/lib/lazy";
+import { filterStore, lastSearchStore, sortingStore } from "@/lib/list-state";
 import {
   countBy,
   filterTorrents,
@@ -31,12 +29,14 @@ import {
   textMatcher,
   UNCATEGORIZED,
 } from "@/lib/torrents";
-import { preferencesStore, usePreferences } from "@/lib/ui-preferences";
+import { usePreferences } from "@/lib/ui-preferences";
 import { m } from "@/paraglide/messages.js";
 import { Route, type TorrentsSearch } from "@/routes/torrents";
+import { NotLoaded } from "../connection";
 import { PageHeader } from "../page-header";
-import { torrentColumns } from "./columns";
+import { fitColumns, torrentColumns } from "./columns";
 import { PhoneList } from "./phone-list";
+import { PhoneToolbar, SelectionBar } from "./phone-toolbar";
 import { RowActions } from "./row-actions";
 import { TableFooter } from "./table-footer";
 import { Toolbar } from "./toolbar";
@@ -77,17 +77,24 @@ const TorrentDetails = lazyNamed(() => import("../details/torrent-details"), "To
 export function TorrentsPage() {
   const search = useSearch({ from: Route.id });
   const navigate = useNavigate({ from: Route.fullPath });
-  const { data } = useMaindata();
+  const { data, isSuccess, isPlaceholderData } = useMaindata();
+  const loaded = isSuccess && !isPlaceholderData;
   const prefs = usePreferences();
   const isMobile = useIsMobile();
   const { setOpenMobile } = useSidebar();
 
-  const [text, setText] = useState<TextFilter>({ text: "", field: "name", regex: false });
-  const [statusFacet, setStatusFacet] = useState<string[]>([]);
-  const [categoryFacet, setCategoryFacet] = useState<string[]>([]);
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const { text, status: statusFacet, category: categoryFacet } = filterStore.use();
+  const setText = (next: TextFilter) => filterStore.set((s) => ({ ...s, text: next }));
+  const { sorting } = sortingStore.use();
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [pageIndexState, setPageIndex] = useState(0);
+  /** The phone list shows checkboxes, and a tap selects instead of opening. */
+  const [selecting, setSelecting] = useState(false);
+  const endSelecting = () => {
+    setSelecting(false);
+    setRowSelection({});
+  };
+
+  useEffect(() => lastSearchStore.set({ ...search, torrent: undefined, tab: undefined }), [search]);
 
   const all = useMemo(() => Object.values(data?.torrents ?? {}), [data?.torrents]);
   // Sidebar filters (status, category, tag, tracker) from the URL
@@ -116,9 +123,14 @@ export function TorrentsPage() {
     );
   }, [scoped, text, statusFacet, categoryFacet]);
 
+  const panelOpen = !!search.torrent && !isMobile;
+  const listRef = useRef<HTMLDivElement>(null);
+  const listWidth = useElementWidth(listRef);
+
+  // Opening is a step back in the browser; going through torrents while they are open is not
   const openDetails = useCallback(
-    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }) }),
-    [navigate],
+    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }), replace: panelOpen }),
+    [navigate, panelOpen],
   );
 
   const columns = useMemo(
@@ -127,11 +139,11 @@ export function TorrentsPage() {
   );
 
   const columnVisibility = useMemo<VisibilityState>(() => {
-    const visible = new Set(prefs.columns);
+    const visible = panelOpen ? fitColumns(columns, prefs.columns, listWidth) : new Set(prefs.columns);
     return Object.fromEntries(
       columns.filter((c) => c.enableHiding !== false).map((c) => [c.id as string, visible.has(c.id as string)]),
     );
-  }, [columns, prefs.columns]);
+  }, [columns, prefs.columns, panelOpen, listWidth]);
 
   const table = useReactTable({
     data: rows,
@@ -141,28 +153,13 @@ export function TorrentsPage() {
       sorting,
       rowSelection,
       columnVisibility,
-      pagination: { pageIndex: pageIndexState, pageSize: prefs.pageSize },
     },
-    onSortingChange: setSorting,
+    onSortingChange: (updater) =>
+      sortingStore.set((s) => ({ sorting: typeof updater === "function" ? updater(s.sorting) : updater })),
     onRowSelectionChange: setRowSelection,
-    onColumnVisibilityChange: (updater) => {
-      const next = typeof updater === "function" ? updater(columnVisibility) : updater;
-      preferencesStore.set((p) => ({
-        ...p,
-        columns: columns.map((c) => c.id as string).filter((id) => next[id] ?? id === "name"),
-      }));
-    },
-    onPaginationChange: (updater) => {
-      const prev = { pageIndex: pageIndexState, pageSize: prefs.pageSize };
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      setPageIndex(next.pageIndex);
-      if (next.pageSize !== prefs.pageSize) preferencesStore.set((p) => ({ ...p, pageSize: next.pageSize }));
-    },
-    autoResetPageIndex: false,
     enableSortingRemoval: true,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
   });
 
   // Forget selected torrents that are gone
@@ -172,13 +169,6 @@ export function TorrentsPage() {
       setRowSelection(Object.fromEntries(keys.filter((h) => data?.torrents[h]).map((h) => [h, true])));
     }
   }, [data?.torrents, rowSelection]);
-
-  // Back to the first page when the filters change
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on filter change only
-  useEffect(
-    () => setPageIndex(0),
-    [search.status, search.category, search.tag, search.tracker, text, statusFacet, categoryFacet],
-  );
 
   const selected = useMemo(
     () =>
@@ -205,73 +195,105 @@ export function TorrentsPage() {
   const crumb = crumbFor(search);
   const phoneStatus = search.status ?? "all";
 
+  const details = (
+    <WhenUsed active={!!search.torrent}>
+      <TorrentDetails hash={search.torrent} />
+    </WhenUsed>
+  );
+
   return (
     <>
       <PageHeader
         crumbs={[m.nav_torrents(), crumb]}
         title={m.nav_torrents()}
-        phoneActions={
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-11"
-            aria-label={m.filters()}
-            onClick={() => setOpenMobile(true)}
-          >
-            <FilterIcon />
-          </Button>
-        }
         phoneExtra={
-          <Tabs
-            value={["all", "downloading", "seeding", "errored"].includes(phoneStatus) ? phoneStatus : ""}
-            onValueChange={(v) =>
-              navigate({
-                search: (prev) => ({ ...prev, status: v === "all" ? undefined : (v as TorrentsSearch["status"]) }),
-              })
-            }
-          >
-            <TabsList className="h-11 w-full">
-              {(["all", "downloading", "seeding", "errored"] as const).map((f) => (
-                <TabsTrigger key={f} value={f} className="tabular-nums">
-                  {f === "all" ? statusLabel(f) : `${statusLabel(f)} ${countBy(all, (t) => matchesStatus(t, f))}`}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <>
+            <PhoneToolbar
+              table={table}
+              text={text}
+              onText={setText}
+              onFilters={() => setOpenMobile(true)}
+              onSelect={() => setSelecting(true)}
+            />
+            <Tabs
+              value={["all", "downloading", "seeding", "errored"].includes(phoneStatus) ? phoneStatus : ""}
+              onValueChange={(v) =>
+                navigate({
+                  search: (prev) => ({ ...prev, status: v === "all" ? undefined : (v as TorrentsSearch["status"]) }),
+                })
+              }
+            >
+              <TabsList className="h-11 w-full">
+                {(["all", "downloading", "seeding", "errored"] as const).map((f) => (
+                  <TabsTrigger key={f} value={f} className="tabular-nums">
+                    {f === "all" ? statusLabel(f) : `${statusLabel(f)} ${countBy(all, (t) => matchesStatus(t, f))}`}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </>
         }
       />
       {isMobile ? (
-        <PhoneList table={table} onOpen={openDetails} />
-      ) : (
-        <main className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-semibold text-2xl tracking-tight">{m.nav_torrents()}</h1>
-            <p className="text-muted-foreground" data-testid="summary">
-              {summary(scoped)}
-            </p>
-          </div>
-          <Toolbar
+        <>
+          <PhoneList
             table={table}
-            text={text}
-            onText={setText}
+            loaded={loaded}
+            selecting={selecting}
             selected={selected}
-            facets={[
-              { title: m.col_status(), options: statusOptions, selected: statusFacet, onChange: setStatusFacet },
-              {
-                title: m.col_category(),
-                options: categoryOptions,
-                selected: categoryFacet,
-                onChange: setCategoryFacet,
-              },
-            ]}
+            onSelect={(hash) => {
+              setSelecting(true);
+              setRowSelection((prev) => ({ ...prev, [hash]: true }));
+            }}
+            onOpen={openDetails}
           />
-          <TorrentTable table={table} selected={selected} onOpen={openDetails} />
-          <TableFooter table={table} />
-        </main>
+          {selecting && <SelectionBar table={table} selected={selected} onClose={endSelecting} />}
+        </>
+      ) : (
+        <div className="flex min-w-0 flex-1">
+          <main className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
+            <div ref={listRef} aria-hidden className="-mb-4 h-0" />
+            <div className="flex flex-col gap-1">
+              <h1 className="font-semibold text-2xl tracking-tight">{m.nav_torrents()}</h1>
+              <p className="text-muted-foreground" data-testid="summary">
+                {loaded ? summary(scoped) : <NotLoaded />}
+              </p>
+            </div>
+            <Toolbar
+              table={table}
+              text={text}
+              onText={setText}
+              selected={selected}
+              facets={[
+                {
+                  title: m.col_status(),
+                  options: statusOptions,
+                  selected: statusFacet,
+                  onChange: (status) => filterStore.set((s) => ({ ...s, status })),
+                },
+                {
+                  title: m.col_category(),
+                  options: categoryOptions,
+                  selected: categoryFacet,
+                  onChange: (category) => filterStore.set((s) => ({ ...s, category })),
+                },
+              ]}
+            />
+            <TorrentTable
+              table={table}
+              loaded={loaded}
+              selected={selected}
+              onOpen={openDetails}
+              allTorrents={all}
+              onSelectOne={(hash) => panelOpen && openDetails(hash)}
+              panelOpen={panelOpen}
+            />
+            <TableFooter table={table} />
+          </main>
+          {details}
+        </div>
       )}
-      <WhenUsed active={!!search.torrent}>
-        <TorrentDetails hash={search.torrent} />
-      </WhenUsed>
+      {isMobile && details}
       <TorrentDialogs
         onRemoved={(hashes) => {
           if (search.torrent && hashes.includes(search.torrent))

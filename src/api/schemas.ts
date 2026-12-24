@@ -123,7 +123,13 @@ export type TorrentDelta = z.infer<typeof torrentDeltaSchema>;
 export const categorySchema = z.looseObject({
   name: str,
   savePath: z._default(z.optional(str), ""),
+  /** Unfinished downloads: null as in the settings, false in the save path (categoryoptions.cpp). */
   download_path: z.optional(z.nullable(z.union([str, z.boolean()]))),
+  ratio_limit: z.optional(num),
+  seeding_time_limit: z.optional(num),
+  inactive_seeding_time_limit: z.optional(num),
+  share_limit_action: z.optional(str),
+  share_limits_mode: z.optional(str),
 });
 export type Category = z.infer<typeof categorySchema>;
 
@@ -147,6 +153,8 @@ export const serverStateSchema = z.partial(
     free_space_on_disk: num,
     queueing: z.boolean(),
     refresh_interval: num,
+    /** Only before 5.2, where subcategories can be off. */
+    use_subcategories: z.boolean(),
     use_alt_speed_limits: z.boolean(),
     /** true while the whole session is paused (transfer/pauseSession). */
     session_state: z.boolean(),

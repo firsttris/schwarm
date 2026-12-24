@@ -1,4 +1,5 @@
 import * as z from "zod/mini";
+import type { ShareLimits } from "@/lib/share-limits";
 import {
   buildInfoSchema,
   type Cookie,
@@ -14,8 +15,6 @@ import {
   type RssRule,
   rssRulesSchema,
   rssTreeSchema,
-  type ShareLimitAction,
-  type ShareLimitsMode,
   type SpeedPreferences,
   searchPluginsSchema,
   searchResultsSchema,
@@ -59,6 +58,15 @@ function toSearch(params: Params): URLSearchParams {
   return search;
 }
 
+/** Polling gives up after this long, so a dead connection (sleep, VPN) shows. */
+const POLL_TIMEOUT = 20_000;
+
+/** True when no answer came from qBittorrent itself: network errors, timeouts, a proxy's 502. */
+export function isUnreachable(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status >= 502 && error.status <= 504;
+  return error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(base + path, { credentials: "same-origin", ...init });
   if (!res.ok) {
@@ -68,9 +76,9 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
-async function get<T>(path: string, schema: z.ZodMiniType<T>, params: Params = {}): Promise<T> {
+async function get<T>(path: string, schema: z.ZodMiniType<T>, params: Params = {}, init?: RequestInit): Promise<T> {
   const search = toSearch(params).toString();
-  const res = await request(search ? `${path}?${search}` : path);
+  const res = await request(search ? `${path}?${search}` : path, init);
   return schema.parse(await res.json());
 }
 
@@ -85,6 +93,9 @@ async function post(path: string, params: Params | FormData = {}): Promise<strin
   const res = await request(path, { method: "POST", body });
   return res.text();
 }
+
+/** Schwarm's entries in qBittorrent's store for WebUIs start with this. */
+const CLIENT_DATA = "schwarm.";
 
 const hashes = (list: string[]) => list.join("|");
 
@@ -127,7 +138,7 @@ export interface AddTorrentOptions {
   contentLayout?: ContentLayout;
   stopCondition?: StopCondition;
   addToTopOfQueue?: boolean;
-  /** "Skip hash check", called seedMode in addAction (torrentscontroller.cpp). */
+  /** "Skip hash check": seedMode in addAction (torrentscontroller.cpp), skip_checking before 5.3. */
   seedMode?: boolean;
   /** Bytes per second; 0 is unlimited. */
   dlLimit?: number;
@@ -138,14 +149,22 @@ export interface AddTorrentOptions {
   filePriorities?: number[];
 }
 
-export interface ShareLimits {
-  /** -2 global, -1 none, otherwise the ratio. */
-  ratioLimit: number;
-  /** Minutes; -2 global, -1 none. */
-  seedingTimeLimit: number;
-  inactiveSeedingTimeLimit: number;
-  shareLimitAction: ShareLimitAction;
-  shareLimitsMode: ShareLimitsMode;
+/** What a category can set; what is left out stays as it is; before 5.3 not `downloadPath`. */
+export interface CategoryOptions {
+  savePath: string;
+  /** Where its unfinished downloads go: null as in the settings, false in the save path. */
+  downloadPath?: string | boolean | null;
+  shareLimits?: ShareLimits;
+}
+
+/** createCategoryAction and editCategoryAction in torrentscontroller.cpp. */
+function categoryParams({ savePath, downloadPath, shareLimits }: CategoryOptions): Params {
+  const params: Params = { savePath, ...shareLimits };
+  if (downloadPath !== undefined) {
+    params.downloadPathEnabled = downloadPath === null ? "" : downloadPath !== false;
+    if (typeof downloadPath === "string") params.downloadPath = downloadPath;
+  }
+  return params;
 }
 
 export const api = {
@@ -159,7 +178,8 @@ export const api = {
   defaultSavePath: () => getText("app/defaultSavePath"),
 
   // sync (synccontroller.cpp)
-  maindata: (rid: number) => get("sync/maindata", maindataResponseSchema, { rid }),
+  maindata: (rid: number) =>
+    get("sync/maindata", maindataResponseSchema, { rid }, { signal: AbortSignal.timeout(POLL_TIMEOUT) }),
   torrentPeers: (hash: string, rid: number) => get("sync/torrentPeers", torrentPeersResponseSchema, { hash, rid }),
 
   // torrents (torrentscontroller.cpp)
@@ -179,6 +199,8 @@ export const api = {
   addTags: (list: string[], tags: string[]) => post("torrents/addTags", { hashes: hashes(list), tags: tags.join(",") }),
   removeTags: (list: string[], tags: string[]) =>
     post("torrents/removeTags", { hashes: hashes(list), tags: tags.join(",") }),
+  /** An empty comment removes it. */
+  setComment: (list: string[], comment: string) => post("torrents/setComment", { hashes: hashes(list), comment }),
   setAutoManagement: (list: string[], enable: boolean) =>
     post("torrents/setAutoManagement", { hashes: hashes(list), enable }),
   toggleSequentialDownload: (list: string[]) => post("torrents/toggleSequentialDownload", { hashes: hashes(list) }),
@@ -202,8 +224,18 @@ export const api = {
     post("torrents/filePrio", { hash, id: ids.join("|"), priority }),
 
   addTrackers: (hash: string, urls: string[]) => post("torrents/addTrackers", { hash, urls: urls.join("\n") }),
-  editTracker: (hash: string, url: string, newUrl: string) => post("torrents/editTracker", { hash, url, newUrl }),
-  removeTrackers: (hash: string, urls: string[]) => post("torrents/removeTrackers", { hash, urls: urls.join("|") }),
+  /** `url` was called origUrl before 5.2. */
+  editTracker: (hash: string, url: string, newUrl: string) =>
+    post("torrents/editTracker", { hash, url, origUrl: url, newUrl }),
+  /**
+   * Several hashes are joined with "|" (since 5.2). From 5.1 on the URLs are decoded once more on
+   * arrival, 5.0 takes them as they are (removeTrackersAction): `decoded` says which it is.
+   */
+  removeTrackers: (hash: string, urls: string[], decoded: boolean) =>
+    post("torrents/removeTrackers", {
+      hash,
+      urls: urls.map((u) => (decoded ? u.replace(/[%|]/g, encodeURIComponent) : u)).join("|"),
+    }),
   addWebSeeds: (hash: string, urls: string[]) => post("torrents/addWebSeeds", { hash, urls: urls.join("|") }),
   editWebSeed: (hash: string, origUrl: string, newUrl: string) =>
     post("torrents/editWebSeed", { hash, origUrl, newUrl }),
@@ -218,8 +250,10 @@ export const api = {
   setShareLimits: (list: string[], limits: ShareLimits) =>
     post("torrents/setShareLimits", { hashes: hashes(list), ...limits }),
 
-  createCategory: (category: string, savePath: string) => post("torrents/createCategory", { category, savePath }),
-  editCategory: (category: string, savePath: string) => post("torrents/editCategory", { category, savePath }),
+  createCategory: (category: string, options: CategoryOptions) =>
+    post("torrents/createCategory", { category, ...categoryParams(options) }),
+  editCategory: (category: string, options: CategoryOptions) =>
+    post("torrents/editCategory", { category, ...categoryParams(options) }),
   /** Several categories are joined with a line break (removeCategoriesAction). */
   removeCategories: (categories: string[]) => post("torrents/removeCategories", { categories: categories.join("\n") }),
   createTags: (tags: string[]) => post("torrents/createTags", { tags: tags.join(",") }),
@@ -269,6 +303,9 @@ export const api = {
   rssAddFeed: (url: string, path: string) => post("rss/addFeed", { url, path }),
   rssAddFolder: (path: string) => post("rss/addFolder", { path }),
   rssSetFeedUrl: (path: string, url: string) => post("rss/setFeedURL", { path, url }),
+  /** Seconds; 0 takes the interval from the settings. */
+  rssSetFeedInterval: (path: string, refreshInterval: number) =>
+    post("rss/setFeedRefreshInterval", { path, refreshInterval }),
   rssRemoveItem: (path: string) => post("rss/removeItem", { path }),
   rssMoveItem: (itemPath: string, destPath: string) => post("rss/moveItem", { itemPath, destPath }),
   rssRefreshItem: (itemPath: string) => post("rss/refreshItem", { itemPath }),
@@ -319,6 +356,20 @@ export const api = {
   /** Replaces all cookies (setCookiesAction); without expirationDate a cookie ends with the session. */
   setCookies: (cookies: Cookie[]) => post("app/setCookies", { cookies: JSON.stringify(cookies) }),
 
+  // clientdata (clientdatacontroller.cpp): a store for WebUIs, by key. Each
+  // setting has its own key, because storing leaves the keys alone that are not sent
+  loadClientData: async (keys: string[]): Promise<Record<string, unknown>> => {
+    const params = { keys: JSON.stringify(keys.map((key) => CLIENT_DATA + key)) };
+    const stored = await get("clientdata/load", z.record(z.string(), z.unknown()), params);
+    return Object.fromEntries(Object.entries(stored).map(([key, value]) => [key.slice(CLIENT_DATA.length), value]));
+  },
+  /** `keepalive`: a change right before the page closes still arrives. */
+  storeClientData: async (value: object) => {
+    const data = Object.fromEntries(Object.entries(value).map(([key, v]) => [CLIENT_DATA + key, v]));
+    const body = toSearch({ data: JSON.stringify(data) });
+    await request("clientdata/store", { method: "POST", body, keepalive: true });
+  },
+
   // log (logcontroller.cpp): only messages after last_known_id
   logMain: (lastKnownId: number) => get("log/main", logMessagesSchema, { last_known_id: lastKnownId }),
   logPeers: (lastKnownId: number) => get("log/peers", logPeersSchema, { last_known_id: lastKnownId }),
@@ -336,7 +387,7 @@ export const api = {
   creatorFileUrl: (taskID: string) => `${base}torrentcreator/torrentFile?${toSearch({ taskID })}`,
   deleteCreatorTask: (taskID: string) => post("torrentcreator/deleteTask", { taskID }),
 
-  add: (options: AddTorrentOptions) => {
+  add: async (options: AddTorrentOptions) => {
     const form = new FormData();
     const { urls, files, tags, filePriorities, ...rest } = options;
     if (filePriorities?.length) form.set("filePriorities", filePriorities.join(","));
@@ -346,6 +397,11 @@ export const api = {
     for (const [key, value] of Object.entries(rest)) {
       if (value !== undefined && value !== "") form.set(key, String(value));
     }
-    return post("torrents/add", form);
+    // its name before 5.3 (addAction at release-5.2.0)
+    if (options.seedMode) form.set("skip_checking", "true");
+    const body = await post("torrents/add", form);
+    // before 5.2 an error is a 200 with this text (addAction at release-5.1.0)
+    if (body.trim() === "Fails.") throw new ApiError(409, body);
+    return body;
   },
 };

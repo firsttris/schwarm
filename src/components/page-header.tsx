@@ -1,6 +1,5 @@
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import { useMaindata } from "@/api/queries";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -9,40 +8,21 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { openAddDialog } from "@/lib/add-dialog";
-import { formatSpeed } from "@/lib/format";
+import { openQuickSearch } from "@/lib/quick-search";
 import { m } from "@/paraglide/messages.js";
 import { ConnectionBadge } from "./connection";
 import { SpeedMenu } from "./speed-menu";
 
-export function PhoneSpeeds() {
-  const { data } = useMaindata();
-  const s = data?.serverState ?? {};
-  return (
-    <span className="text-muted-foreground text-[13px] tabular-nums">
-      ↓ {formatSpeed(s.dl_info_speed ?? 0)} · ↑ {formatSpeed(s.up_info_speed ?? 0)}
-    </span>
-  );
-}
-
 /**
  * The header of a page: on the desktop the bar with sidebar toggle, breadcrumb, speeds and
- * "Hinzufügen" (docs/mockup/Main.dc.html); on the phone a large title with the speeds
+ * "Hinzufügen" (docs/mockup/Main.dc.html); on the phone a large title with the speeds, which open the speed menu
  * (PhoneListe.dc.html). `phoneExtra` goes below the phone title (e.g. the status tabs).
  */
-export function PageHeader({
-  crumbs,
-  title,
-  phoneExtra,
-  phoneActions,
-}: {
-  crumbs: string[];
-  title: string;
-  phoneExtra?: ReactNode;
-  phoneActions?: ReactNode;
-}) {
+export function PageHeader({ crumbs, title, phoneExtra }: { crumbs: string[]; title: string; phoneExtra?: ReactNode }) {
   return (
     <>
       <header className="sticky top-0 z-10 hidden h-[52px] shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-4 md:flex">
@@ -61,6 +41,17 @@ export function PageHeader({
           </BreadcrumbList>
         </Breadcrumb>
         <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="font-normal text-muted-foreground"
+            onClick={openQuickSearch}
+            aria-label={m.quick_search()}
+          >
+            <SearchIcon />
+            <span className="hidden lg:inline">{m.quick_search()}</span>
+            <Kbd>/</Kbd>
+          </Button>
           <SpeedMenu />
           <Button size="sm" onClick={() => openAddDialog()}>
             <PlusIcon />
@@ -72,10 +63,9 @@ export function PageHeader({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h1 className="font-semibold text-[22px] tracking-tight">{title}</h1>
-            <PhoneSpeeds />
+            <SpeedMenu phone />
           </div>
           <div className="flex items-center gap-2">
-            {phoneActions}
             <ConnectionBadge />
             <Button size="icon" className="size-11" aria-label={m.add_torrent()} onClick={() => openAddDialog()}>
               <PlusIcon />

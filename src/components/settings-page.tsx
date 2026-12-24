@@ -1,12 +1,18 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { MagnetIcon } from "lucide-react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { useFeatures } from "@/lib/features";
+import { canOpenMagnets, registerMagnetLinks } from "@/lib/magnet-links";
 import { type Theme, useTheme } from "@/lib/theme";
-import { type Density, defaultColumns, preferencesStore, usePreferences } from "@/lib/ui-preferences";
+import { type Density, defaultColumns, preferencesStore, toggleColumn, usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, locales, setLocale } from "@/paraglide/runtime.js";
@@ -51,6 +57,19 @@ const optionalColumns: [string, () => string][] = [
   ["dl_limit", m.col_dl_limit],
   ["up_limit", m.col_up_limit],
   ["last_activity", m.col_last_activity],
+  ["total_size", m.col_total_size],
+  ["amount_left", m.col_amount_left],
+  ["downloaded_session", m.col_downloaded_session],
+  ["uploaded_session", m.col_uploaded_session],
+  ["popularity", m.col_popularity],
+  ["max_ratio", m.col_max_ratio],
+  ["seen_complete", m.col_seen_complete],
+  ["reannounce", m.col_reannounce],
+  ["private", m.col_private],
+  ["creation_date", m.col_creation_date],
+  ["download_path", m.col_download_path],
+  ["infohash_v1", m.col_infohash_v1],
+  ["infohash_v2", m.col_infohash_v2],
 ];
 
 function Choice({ value, label, hint }: { value: string; label: string; hint?: string }) {
@@ -99,6 +118,8 @@ function sectionTitle(id: (typeof sections)[number]): string {
 export function SettingsPage() {
   const { section = "downloads" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const has = useFeatures();
+  const shown = sections.filter((id) => id !== "cookies" || has("cookies"));
   const title = sectionTitle(section);
   const go = (id: (typeof sections)[number]) => ({ section: id === "downloads" ? undefined : id });
 
@@ -113,7 +134,7 @@ export function SettingsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {sections.map((id) => (
+              {shown.map((id) => (
                 <SelectItem key={id} value={id}>
                   {sectionTitle(id)}
                 </SelectItem>
@@ -130,7 +151,7 @@ export function SettingsPage() {
         <Separator className="hidden md:block" />
         <div className="flex flex-wrap items-start gap-12">
           <nav aria-label={m.settings_sections()} className="sticky top-[76px] hidden w-[200px] flex-col gap-1 md:flex">
-            {sections.map((id) => (
+            {shown.map((id) => (
               <Link
                 key={id}
                 to="/settings"
@@ -163,23 +184,18 @@ export function SettingsPage() {
   );
 }
 
-/** Schwarm's own options, stored in the browser. */
+/** Schwarm's own options, stored in the browser and in qBittorrent (src/lib/synced-settings.ts). */
 function UiSection() {
   const { theme, setTheme } = useTheme();
   const prefs = usePreferences();
+  const has = useFeatures();
   const locale = getLocale();
-
-  const toggleColumn = (id: string, on: boolean) =>
-    preferencesStore.set((p) => ({
-      ...p,
-      columns: on ? [...new Set([...p.columns, id])] : p.columns.filter((c) => c !== id),
-    }));
 
   return (
     <form className="flex max-w-[640px] flex-[999_1_420px] flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
       <div className="flex flex-col gap-1">
         <h2 className="font-medium text-lg">{m.settings_ui()}</h2>
-        <p className="text-muted-foreground">{m.settings_ui_text()}</p>
+        <p className="text-muted-foreground">{has("clientData") ? m.settings_ui_text() : m.settings_ui_text_local()}</p>
       </div>
       <Separator />
 
@@ -221,6 +237,8 @@ function UiSection() {
         </RadioGroup>
       </fieldset>
 
+      <BrowserOptions />
+
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 font-medium text-sm">{m.columns()}</legend>
         <p className="mb-2 text-muted-foreground text-sm">{m.columns_hint()}</p>
@@ -243,6 +261,66 @@ function UiSection() {
         </button>
       </fieldset>
     </form>
+  );
+}
+
+/** What Schwarm does outside of its page: the title of the tab and notifications. */
+function BrowserOptions() {
+  const prefs = usePreferences();
+  const id = useId();
+  const supported = "Notification" in window && window.isSecureContext;
+  const [permission, setPermission] = useState(supported ? Notification.permission : "default");
+  const setNotify = async (on: boolean) => {
+    preferencesStore.set((p) => ({ ...p, notifyFinished: on }));
+    if (on && supported) setPermission(await Notification.requestPermission());
+  };
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 font-medium text-sm">{m.browser_title()}</legend>
+      <div className="flex items-center gap-3">
+        <Switch
+          id={`${id}-title`}
+          checked={prefs.titleSpeed}
+          onCheckedChange={(v) => preferencesStore.set((p) => ({ ...p, titleSpeed: v }))}
+        />
+        <Label htmlFor={`${id}-title`} className="font-normal">
+          {m.browser_speed_title()}
+        </Label>
+      </div>
+      <div className="flex items-start gap-3">
+        <Switch id={`${id}-notify`} checked={prefs.notifyFinished} onCheckedChange={setNotify} />
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${id}-notify`} className="font-normal">
+            {m.browser_notify()}
+          </Label>
+          <span className="text-muted-foreground text-sm">
+            {!supported
+              ? m.browser_notify_insecure()
+              : prefs.notifyFinished && permission === "denied"
+                ? m.browser_notify_denied()
+                : m.browser_notify_hint()}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-col items-start gap-2">
+        <span className="text-sm">{m.browser_magnet()}</span>
+        <span className="text-muted-foreground text-sm">
+          {canOpenMagnets() ? m.browser_magnet_hint() : m.browser_magnet_insecure()}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!canOpenMagnets()}
+          onClick={() => {
+            registerMagnetLinks();
+            toast.info(m.toast_magnet());
+          }}
+        >
+          <MagnetIcon /> {m.browser_magnet_button()}
+        </Button>
+      </div>
+    </fieldset>
   );
 }
 

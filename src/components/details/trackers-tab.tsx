@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { copyText } from "@/lib/clipboard";
+import { useFeatures } from "@/lib/features";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
@@ -45,6 +46,7 @@ async function copy(value: string) {
 export function TrackersTab({ t }: { t: Torrent }) {
   const { data, isPending } = useTrackers(t.hash);
   const run = useRunAction();
+  const has = useFeatures();
   const [dialog, setDialog] = useState<InputDialogState | null>(null);
   const key = [["trackers", t.hash]];
 
@@ -137,7 +139,9 @@ export function TrackersTab({ t }: { t: Torrent }) {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
-                      onSelect={() => run(() => api.removeTrackers(t.hash, [tr.url]), { invalidate: key })}
+                      onSelect={() =>
+                        run(() => api.removeTrackers(t.hash, [tr.url], has("trackerUrlsDecoded")), { invalidate: key })
+                      }
                     >
                       {m.remove()}
                     </DropdownMenuItem>
@@ -200,9 +204,11 @@ export function TrackersTab({ t }: { t: Torrent }) {
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <span className="font-medium text-sm">{m.webseeds()}</span>
-          <Button variant="ghost" size="sm" className="h-7 px-2" onClick={addWebSeed}>
-            {m.add()}
-          </Button>
+          {has("webSeeds") && (
+            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={addWebSeed}>
+              {m.add()}
+            </Button>
+          )}
         </div>
         {webseeds.length === 0 && <p className="text-muted-foreground text-sm">{m.webseeds_none()}</p>}
         {webseeds.map(({ url }) => (
@@ -217,15 +223,19 @@ export function TrackersTab({ t }: { t: Torrent }) {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => editWebSeed(url)}>{m.edit()}</DropdownMenuItem>
+                {has("webSeeds") && <DropdownMenuItem onSelect={() => editWebSeed(url)}>{m.edit()}</DropdownMenuItem>}
                 <DropdownMenuItem onSelect={() => copy(url)}>{m.copy_url()}</DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => run(() => api.removeWebSeeds(t.hash, [url]), { invalidate: key })}
-                >
-                  {m.remove()}
-                </DropdownMenuItem>
+                {has("webSeeds") && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => run(() => api.removeWebSeeds(t.hash, [url]), { invalidate: key })}
+                    >
+                      {m.remove()}
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

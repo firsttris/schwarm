@@ -46,6 +46,13 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, `desktop-trackers-${scheme}`);
     });
 
+    test(`quick search ${scheme}`, async ({ page }) => {
+      await openTorrents(page);
+      await page.keyboard.press("/");
+      await page.getByTestId("quick-search").getByRole("combobox").fill("in");
+      await shot(page, `desktop-quick-${scheme}`);
+    });
+
     test(`add dialog ${scheme}`, async ({ page }) => {
       await openTorrents(page);
       await page.getByRole("button", { name: "Hinzufügen" }).click();
@@ -204,6 +211,15 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("./#/torrents");
       await expect(page.getByTestId("phone-row").first()).toBeVisible();
       await shot(page, `phone-list-${scheme}`);
+    });
+
+    test(`phone select ${scheme}`, async ({ page }) => {
+      await page.goto("./#/torrents");
+      await page.getByRole("button", { name: "Sortieren und auswählen" }).click();
+      await page.getByRole("menuitem", { name: "Mehrere auswählen" }).click();
+      await page.getByTestId("phone-row").nth(1).click();
+      await page.getByTestId("phone-row").nth(2).click();
+      await shot(page, `phone-select-${scheme}`);
     });
 
     test(`phone search ${scheme}`, async ({ page }) => {

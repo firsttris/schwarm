@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRightIcon,
   CircleAlertIcon,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { api, type ContentLayout, type StopCondition } from "@/api/client";
-import { useDefaultSavePath, useMaindata, useRunAction } from "@/api/queries";
+import { preferencesQuery, useDefaultSavePath, useMaindata, useRunAction } from "@/api/queries";
 import { PathInput } from "@/components/path-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -29,7 +29,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { addDialogStore } from "@/lib/add-dialog";
+import { addDialogStore, defaultCategoryStore } from "@/lib/add-dialog";
+import { categorySavePath } from "@/lib/categories";
+import { useFeatures } from "@/lib/features";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
@@ -71,6 +73,7 @@ function CheckField({
 
 /** Free space where the torrent goes (app/getFreeSpaceAtPath, like addtorrent.js). */
 function FreeSpace({ path, need }: { path: string; need?: number }) {
+  const has = useFeatures();
   const [settled, setSettled] = useState(path);
   useEffect(() => {
     const timer = setTimeout(() => setSettled(path), 400);
@@ -79,7 +82,7 @@ function FreeSpace({ path, need }: { path: string; need?: number }) {
   const free = useQuery({
     queryKey: ["freeSpace", settled],
     queryFn: () => api.freeSpaceAt(settled),
-    enabled: settled.trim() !== "",
+    enabled: settled.trim() !== "" && has("freeSpace"),
     staleTime: 10_000,
     retry: false,
   });
@@ -108,16 +111,21 @@ export function AddTorrentDialog() {
   const state = addDialogStore.use();
   const { data } = useMaindata();
   const defaultPath = useDefaultSavePath();
+  const queryClient = useQueryClient();
+  const prefs = useQuery({ ...preferencesQuery, enabled: state.open }).data;
   const run = useRunAction();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<"link" | "file">("link");
   const [links, setLinks] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [category, setCategory] = useState(NONE);
+  const [chosenCategory, setCategory] = useState(NONE);
+  const [rememberCategory, setRememberCategory] = useState(false);
+  const defaultCategory = defaultCategoryStore.use();
   const [savePath, setSavePath] = useState("");
   const [pathTouched, setPathTouched] = useState(false);
-  const [start, setStart] = useState(true);
+  /** Undefined until it is ticked or unticked: then qBittorrent's "add stopped" option decides. */
+  const [start, setStart] = useState<boolean>();
   const [sequential, setSequential] = useState(false);
   const [tags, setTags] = useState("");
   const [rename, setRename] = useState("");
@@ -135,16 +143,22 @@ export function AddTorrentDialog() {
 
   const categories = Object.values(data?.categories ?? {}).sort((a, b) => a.name.localeCompare(b.name));
 
+  // A remembered category can be gone by now
+  const category = data?.categories[chosenCategory] ? chosenCategory : NONE;
+  const categoryValue = category === NONE ? "" : category;
+
   // Reset the form whenever the dialog opens
   useEffect(() => {
     if (!state.open) return;
     setTab(state.files.length ? "file" : "link");
     setLinks(state.links);
     setFiles(state.files);
-    setCategory(NONE);
+    const remembered = defaultCategoryStore.get();
+    setCategory(remembered || NONE);
+    setRememberCategory(false);
     setSavePath("");
     setPathTouched(false);
-    setStart(true);
+    setStart(undefined);
     setSequential(false);
     setTags("");
     setRename("");
@@ -160,9 +174,16 @@ export function AddTorrentDialog() {
     setUpLimit("");
   }, [state.open, state.files, state.links]);
 
+  const has = useFeatures();
   // The save path follows the category until it is edited
-  const categoryPath = category !== NONE ? data?.categories[category]?.savePath : undefined;
-  const shownPath = pathTouched ? savePath : categoryPath || defaultPath.data || "";
+  const suggestedPath =
+    category !== NONE && defaultPath.data !== undefined
+      ? categorySavePath(category, data?.categories ?? {}, defaultPath.data, {
+          subcategories: has("subcategoriesAlways") || data?.serverState.use_subcategories === true,
+          anySign: has("anySignInFolders"),
+        })
+      : (defaultPath.data ?? "");
+  const shownPath = pathTouched ? savePath : suggestedPath;
 
   const linkList = links
     .split("\n")
@@ -177,14 +198,14 @@ export function AddTorrentDialog() {
   const linkMeta = useQuery({
     queryKey: ["metadata", linkSource],
     queryFn: () => api.fetchMetadata(linkSource!, state.downloader),
-    enabled: state.open && !!linkSource,
+    enabled: state.open && !!linkSource && has("metadata"),
     refetchInterval: (q) => (q.state.data?.ready || q.state.error ? false : 1500),
     retry: false,
   });
   const fileMeta = useQuery({
     queryKey: ["metadata-file", singleFile?.name, singleFile?.size, singleFile?.lastModified],
     queryFn: async () => (await api.parseMetadata([singleFile!]))[0],
-    enabled: state.open && !!singleFile,
+    enabled: state.open && !!singleFile && has("metadata"),
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -203,20 +224,33 @@ export function AddTorrentDialog() {
 
   const close = () => addDialogStore.set((s) => ({ ...s, open: false }));
 
+  /**
+   * qBittorrent puts a torrent into its category's folder only when it manages the folder itself
+   * (initLoadTorrentParams and suggestedSavePath in sessionimpl.cpp), and a given path turns that
+   * off. So with manual management the path the dialog shows is sent.
+   */
+  const savePathToSend = (options: Record<string, unknown>) => {
+    if (pathTouched && savePath.trim()) return savePath.trim();
+    const managed = autoTmm === DEFAULT ? options.auto_tmm_enabled === true : autoTmm === "true";
+    return category !== NONE && !managed ? suggestedPath || undefined : undefined;
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSubmit) return;
     setBusy(true);
+    const options: Record<string, unknown> =
+      prefs ?? (await queryClient.fetchQuery(preferencesQuery).catch(() => ({})));
     const mbps = (v: string) => (v.trim() ? Math.round(Number(v.replace(",", ".")) * 1000 * 1000) : undefined);
     const result = await run(
       () =>
         api.add({
+          savepath: savePathToSend(options),
+          stopped: !(start ?? options.add_stopped_enabled !== true),
           urls: tab === "link" ? linkList : undefined,
           downloader: tab === "link" && linkList[0] === state.links.trim() ? state.downloader : undefined,
           files: tab === "file" ? files : undefined,
           category: category === NONE ? undefined : category,
-          savepath: pathTouched && savePath.trim() ? savePath.trim() : undefined,
-          stopped: !start,
           sequentialDownload: sequential || undefined,
           tags: tags
             .split(",")
@@ -238,7 +272,10 @@ export function AddTorrentDialog() {
       { success: m.toast_added({ n: tab === "link" ? linkList.length : files.length }) },
     );
     setBusy(false);
-    if (result !== undefined) close();
+    if (result !== undefined) {
+      if (rememberCategory) defaultCategoryStore.set(categoryValue);
+      close();
+    }
   };
 
   const addFiles = (list: FileList | null) => {
@@ -389,6 +426,13 @@ export function AddTorrentDialog() {
                   ))}
                 </SelectContent>
               </Select>
+              {categoryValue !== defaultCategory && (
+                <CheckField
+                  checked={rememberCategory}
+                  onChange={setRememberCategory}
+                  label={m.add_category_default()}
+                />
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="add-path">{m.add_save_in()}</Label>
@@ -407,7 +451,11 @@ export function AddTorrentDialog() {
           </div>
 
           <div className="flex flex-col gap-3">
-            <CheckField checked={start} onChange={setStart} label={m.add_start()} />
+            <CheckField
+              checked={start ?? prefs?.add_stopped_enabled !== true}
+              onChange={setStart}
+              label={m.add_start()}
+            />
             <CheckField
               checked={sequential}
               onChange={setSequential}

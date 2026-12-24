@@ -157,6 +157,24 @@ function simple(
   };
 }
 
+const NAME_WIDTH = 240;
+
+/** The least width the table needs; the name gets what is left. */
+export function tableWidth(columns: ColumnDef<Torrent>[]): number {
+  return columns.reduce((sum, c) => sum + (c.meta?.width ?? NAME_WIDTH), 0);
+}
+
+/** Next to the open details the list leaves out columns from the right until it fits. */
+export function fitColumns(columns: ColumnDef<Torrent>[], visible: string[], width: number): Set<string> {
+  const shown = columns.filter((c) => c.enableHiding === false || visible.includes(c.id ?? ""));
+  while (width > 0 && tableWidth(shown) > width) {
+    const last = shown.findLastIndex((c) => c.enableHiding !== false);
+    if (last < 0) break;
+    shown.splice(last, 1);
+  }
+  return new Set(shown.map((c) => c.id as string));
+}
+
 export function torrentColumns(opts: {
   onOpen: (hash: string) => void;
   actions: (t: Torrent) => React.ReactNode;
@@ -386,6 +404,84 @@ export function torrentColumns(opts: {
       { label: () => m.col_last_activity(), width: 150 },
       (t) => t.last_activity,
       (t) => formatDate(t.last_activity),
+    ),
+    simple(
+      "total_size",
+      { label: () => m.col_total_size(), align: "right", width: 110 },
+      (t) => t.total_size,
+      (t) => formatBytes(t.total_size),
+    ),
+    simple(
+      "amount_left",
+      { label: () => m.col_amount_left(), align: "right", width: 100 },
+      (t) => t.amount_left,
+      (t) => formatBytes(t.amount_left),
+    ),
+    simple(
+      "downloaded_session",
+      { label: () => m.col_downloaded_session(), align: "right", width: 140 },
+      (t) => t.downloaded_session,
+      (t) => formatBytes(t.downloaded_session),
+    ),
+    simple(
+      "uploaded_session",
+      { label: () => m.col_uploaded_session(), align: "right", width: 140 },
+      (t) => t.uploaded_session,
+      (t) => formatBytes(t.uploaded_session),
+    ),
+    simple(
+      "popularity",
+      { label: () => m.col_popularity(), align: "right", width: 110 },
+      (t) => t.popularity,
+      (t) => formatRatio(t.popularity),
+    ),
+    simple(
+      "max_ratio",
+      { label: () => m.col_max_ratio(), align: "right", width: 110 },
+      (t) => t.max_ratio,
+      (t) => (t.max_ratio < 0 ? dash : formatRatio(t.max_ratio)),
+    ),
+    simple(
+      "seen_complete",
+      { label: () => m.col_seen_complete(), width: 150 },
+      (t) => t.seen_complete,
+      (t) => formatDate(t.seen_complete),
+    ),
+    simple(
+      "reannounce",
+      { label: () => m.col_reannounce(), align: "right", width: 130 },
+      (t) => t.reannounce,
+      (t) => (t.reannounce > 0 ? formatDuration(t.reannounce) : dash),
+    ),
+    simple(
+      "private",
+      { label: () => m.col_private(), width: 90 },
+      (t) => (t.private === null ? -1 : Number(t.private)),
+      (t) => (t.private === null ? dash : t.private ? m.yes() : m.no()),
+    ),
+    simple(
+      "creation_date",
+      { label: () => m.col_creation_date(), width: 150 },
+      (t) => t.creation_date,
+      (t) => formatDate(t.creation_date),
+    ),
+    simple(
+      "download_path",
+      { label: () => m.col_download_path(), width: 200 },
+      (t) => t.download_path,
+      (t) => <span className="font-mono text-xs">{t.download_path || "–"}</span>,
+    ),
+    simple(
+      "infohash_v1",
+      { label: () => m.col_infohash_v1(), width: 330 },
+      (t) => t.infohash_v1,
+      (t) => <span className="font-mono text-xs">{t.infohash_v1 || "–"}</span>,
+    ),
+    simple(
+      "infohash_v2",
+      { label: () => m.col_infohash_v2(), width: 330 },
+      (t) => t.infohash_v2,
+      (t) => <span className="font-mono text-xs">{t.infohash_v2 || "–"}</span>,
     ),
     {
       id: "actions",

@@ -2,11 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { api, isAuthError } from "@/api/client";
-import { authState } from "@/api/queries";
+import { authState, preferencesQuery } from "@/api/queries";
 import { m } from "@/paraglide/messages.js";
 import { createMemoryStore } from "../store";
-
-export const preferencesKey = ["preferences", "all"] as const;
 
 /**
  * Unsaved changes to app/preferences, kept while moving between the settings sections and
@@ -16,12 +14,18 @@ const draftStore = createMemoryStore<Record<string, unknown>>({});
 
 export function usePreferencesDraft() {
   const queryClient = useQueryClient();
-  const query = useQuery({ queryKey: preferencesKey, queryFn: api.preferences, staleTime: 30_000 });
+  const query = useQuery(preferencesQuery);
   const changes = draftStore.use();
 
   const value = useCallback(
     (key: string): unknown => (key in changes ? changes[key] : query.data?.[key]),
     [changes, query.data],
+  );
+
+  /** An older qBittorrent does not have every option; the password is never sent. */
+  const known = useCallback(
+    (key: string) => !query.data || key in query.data || key === "web_ui_password",
+    [query.data],
   );
 
   const set = useCallback(
@@ -52,5 +56,5 @@ export function usePreferencesDraft() {
     }
   }, [queryClient]);
 
-  return { query, changes, count: Object.keys(changes).length, value, set, discard, save };
+  return { query, changes, count: Object.keys(changes).length, value, known, set, discard, save };
 }

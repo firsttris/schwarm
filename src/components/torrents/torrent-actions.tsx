@@ -9,6 +9,7 @@ import {
   ListOrderedIcon,
   MegaphoneIcon,
   PencilIcon,
+  PlusIcon,
   RefreshCwIcon,
   Settings2Icon,
   TagIcon,
@@ -23,12 +24,16 @@ import type { Torrent } from "@/api/schemas";
 import * as CM from "@/components/ui/context-menu";
 import * as DM from "@/components/ui/dropdown-menu";
 import { copyText } from "@/lib/clipboard";
+import type { QueueMove } from "@/lib/queue";
 import { createMemoryStore } from "@/lib/store";
 import { isStopped, torrentTags } from "@/lib/torrents";
 import { m } from "@/paraglide/messages.js";
 
 /** Dialogs opened from the menus; rendered once by <TorrentDialogs />. */
-export type TorrentDialog = { kind: "remove" | "location" | "rename" | "limits"; hashes: string[] } | null;
+export type TorrentDialog = {
+  kind: "remove" | "location" | "rename" | "limits" | "category" | "tag";
+  hashes: string[];
+} | null;
 export const torrentDialogStore = createMemoryStore<TorrentDialog>(null);
 
 export function useTorrentActions() {
@@ -71,15 +76,10 @@ export function useTorrentActions() {
               ? api.decreasePrio(hashes)
               : api.bottomPrio(hashes),
       ),
-    /**
-     * Moves torrents by a number of places in the queue. qBittorrent has no "set position",
-     * so it is one increasePrio or decreasePrio per place (torrentscontroller.cpp).
-     */
-    moveInQueue: (hashes: string[], places: number) =>
+    /** Drops torrents at a place in the queue (src/lib/queue.ts). */
+    moveInQueue: (moves: QueueMove[]) =>
       run(async () => {
-        for (let i = 0; i < Math.abs(places); i++) {
-          await (places < 0 ? api.increasePrio(hashes) : api.decreasePrio(hashes));
-        }
+        for (const { where, hashes } of moves) await (where === "top" ? api.topPrio(hashes) : api.bottomPrio(hashes));
       }),
     setAutoTmm: (hashes: string[], enable: boolean) => run(() => api.setAutoManagement(hashes, enable)),
     setSuperSeeding: (hashes: string[], value: boolean) => run(() => api.setSuperSeeding(hashes, value)),
@@ -211,6 +211,10 @@ export function TorrentMenuItems({ kit: K, torrents }: { kit: Kit; torrents: Tor
               </K.RadioItem>
             ))}
           </K.RadioGroup>
+          <K.Separator />
+          <K.Item onSelect={() => openDialog("category")}>
+            <PlusIcon /> {m.category_new()}
+          </K.Item>
         </K.SubContent>
       </K.Sub>
       <K.Sub>
@@ -232,6 +236,10 @@ export function TorrentMenuItems({ kit: K, torrents }: { kit: Kit; torrents: Tor
               </K.CheckboxItem>
             );
           })}
+          <K.Separator />
+          <K.Item onSelect={() => openDialog("tag")}>
+            <PlusIcon /> {m.tag_new()}
+          </K.Item>
         </K.SubContent>
       </K.Sub>
       <K.Item onSelect={() => openDialog("location")}>

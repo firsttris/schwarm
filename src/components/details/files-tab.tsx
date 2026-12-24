@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFeatures } from "@/lib/features";
 import { buildFileTree, type FileNode, filterTree, flattenTree, isWanted, MIXED } from "@/lib/file-tree";
 import { formatBytes, percentValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -73,6 +74,7 @@ export function FilesTab({ t }: { t: Torrent }) {
   const { data: files, isPending } = useFiles(t.hash);
   const queryClient = useQueryClient();
   const run = useRunAction();
+  const has = useFeatures();
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState(false);
@@ -218,7 +220,7 @@ export function FilesTab({ t }: { t: Torrent }) {
                     >
                       <PencilIcon className="size-3.5" />
                     </button>
-                    {!node.isDir && node.progress >= 1 && (
+                    {!node.isDir && node.progress >= 1 && has("downloadFile") && (
                       // a finished file straight into the browser (torrents/downloadFile, qBittorrent 5.3)
                       <a
                         href={api.fileDownloadUrl(t.hash, node.indices[0]!)}

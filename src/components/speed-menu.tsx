@@ -49,8 +49,9 @@ export function useSpeedPreferences(enabled = true) {
  * The speeds in the header open the speed menu (docs/mockup/Kontextmenue.dc.html): the
  * "Langsamer Modus" switch is qBittorrent's alternative speed limits
  * (transfer/toggleSpeedLimitsMode), the limits and the schedule are app/preferences.
+ * On the phone the trigger is the line with the speeds below the title.
  */
-export function SpeedMenu() {
+export function SpeedMenu({ phone = false }: { phone?: boolean }) {
   const { data } = useMaindata();
   const run = useRunAction();
   const [open, setOpen] = useState(false);
@@ -65,10 +66,14 @@ export function SpeedMenu() {
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button
-            variant={slow ? "outline" : "ghost"}
+            variant={slow && !phone ? "outline" : "ghost"}
             size="sm"
-            className={cn("gap-3 tabular-nums", !slow && "text-muted-foreground")}
-            data-testid="global-speeds"
+            className={cn(
+              "gap-3 tabular-nums",
+              !slow && "text-muted-foreground",
+              phone && "-ml-2.5 h-11 gap-2 px-2.5 font-normal text-[13px]",
+            )}
+            data-testid={phone ? "phone-speeds" : "global-speeds"}
             aria-label={m.speed_menu()}
           >
             {slow && (
@@ -88,7 +93,7 @@ export function SpeedMenu() {
             <ChevronDownIcon className="text-muted-foreground" aria-hidden />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-[300px]">
+        <DropdownMenuContent align={phone ? "start" : "end"} className="w-[300px]">
           <DropdownMenuLabel className="text-muted-foreground text-xs">{m.speed()}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem

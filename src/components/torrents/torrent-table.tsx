@@ -3,10 +3,13 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import type { Torrent } from "@/api/schemas";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { queueMoves } from "@/lib/queue";
 import { isStopped } from "@/lib/torrents";
 import { usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
+import { NotLoaded } from "../connection";
+import { tableWidth } from "./columns";
 import { contextKit, TorrentMenuItems, torrentDialogStore, useTorrentActions } from "./torrent-actions";
 
 /**
@@ -17,12 +20,24 @@ import { contextKit, TorrentMenuItems, torrentDialogStore, useTorrentActions } f
  */
 export function TorrentTable({
   table,
+  allTorrents,
+  loaded,
   selected,
   onOpen,
+  onSelectOne,
+  panelOpen,
 }: {
   table: Table<Torrent>;
+  /** Also those the filters hide: the queue goes over all of them. */
+  allTorrents: Torrent[];
+  /** False until qBittorrent sent the list for the first time. */
+  loaded: boolean;
   selected: Torrent[];
   onOpen: (hash: string) => void;
+  /** One row was picked with a click or the arrow keys: open details follow it. */
+  onSelectOne: (hash: string) => void;
+  /** Escape closes the open details first, then ends the selection. */
+  panelOpen: boolean;
 }) {
   const prefs = usePreferences();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -43,25 +58,24 @@ export function TorrentTable({
   const padBottom = virtualizer.getTotalSize() - (items[items.length - 1]?.end ?? 0);
   const visibleColumns = table.getVisibleLeafColumns();
 
-  const selectOnly = (hash: string) => table.setRowSelection({ [hash]: true });
+  const selectOnly = (hash: string) => {
+    table.setRowSelection({ [hash]: true });
+    onSelectOne(hash);
+  };
 
   // Drag to reorder the queue, while the list is sorted by queue position (features.md)
   const sort = table.getState().sorting[0];
   const queueSorted = sort?.id === "priority" && !sort.desc;
   const dragged = useRef<string[]>([]);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ hash: string; after: boolean } | null>(null);
+  /** Dropping on a row further down puts the torrents below it, further up above it. */
+  const dropsAfter = (target: Torrent) =>
+    (rows.find((r) => r.id === dragged.current[0])?.original.priority ?? 0) < target.priority;
   const onDrop = (target: Torrent) => {
     setDropTarget(null);
-    const moving = dragged.current
-      .map((h) => rows.find((r) => r.id === h)?.original)
-      .filter((t): t is Torrent => !!t && t.priority > 0);
+    const moves = queueMoves(allTorrents, dragged.current, target.hash, dropsAfter(target));
     dragged.current = [];
-    const first = moving[0];
-    if (!first || target.priority <= 0 || moving.some((t) => t.hash === target.hash)) return;
-    void actions.moveInQueue(
-      moving.map((t) => t.hash),
-      target.priority - first.priority,
-    );
+    if (moves.length) void actions.moveInQueue(moves);
   };
 
   const onRowClick = (event: MouseEvent, row: Row<Torrent>, index: number) => {
@@ -142,7 +156,7 @@ export function TorrentTable({
         break;
       }
       case "Escape":
-        table.resetRowSelection();
+        if (!panelOpen) table.resetRowSelection();
         break;
       case "a":
         if (event.ctrlKey || event.metaKey) {
@@ -158,14 +172,15 @@ export function TorrentTable({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard shortcuts for the list (see above) */}
       <div
         ref={scrollRef}
-        className="relative max-h-[calc(100svh-268px)] min-h-[160px] overflow-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring/50"
+        className="relative max-h-[calc(100svh-256px)] min-h-[160px] overflow-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring/50"
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the list takes the keyboard shortcuts
         tabIndex={0}
         onKeyDown={onKeyDown}
         data-testid="torrent-table"
       >
         <table
-          className="w-full min-w-[860px] table-fixed border-collapse text-sm tabular-nums"
+          className="w-full table-fixed border-collapse text-sm tabular-nums"
+          style={{ minWidth: tableWidth(visibleColumns.map((c) => c.columnDef)) }}
           aria-label={m.nav_torrents()}
           aria-rowcount={rows.length}
         >
@@ -218,7 +233,7 @@ export function TorrentTable({
                     aria-selected={isSelected}
                     aria-rowindex={item.index + 2}
                     style={{ height: rowHeight }}
-                    className="border-b transition-colors last:border-b-0 hover:bg-muted/50 data-[state=selected]:bg-muted data-[focused]:shadow-[inset_2px_0_0_var(--ring)] data-[drop]:shadow-[inset_0_2px_0_var(--primary)] [&[draggable=true]]:cursor-grab"
+                    className="border-b transition-colors last:border-b-0 hover:bg-muted/50 data-[state=selected]:bg-muted data-[focused]:shadow-[inset_2px_0_0_var(--ring)] data-[drop=after]:shadow-[inset_0_-2px_0_var(--primary)] data-[drop=before]:shadow-[inset_0_2px_0_var(--primary)] [&[draggable=true]]:cursor-grab"
                     onClick={(e) => onRowClick(e, row, item.index)}
                     onDoubleClick={() => onOpen(row.id)}
                     onContextMenu={() => onContextMenu(row)}
@@ -231,9 +246,9 @@ export function TorrentTable({
                     onDragOver={(e) => {
                       if (!dragged.current.length) return;
                       e.preventDefault();
-                      setDropTarget(row.id);
+                      setDropTarget({ hash: row.id, after: dropsAfter(row.original) });
                     }}
-                    onDragLeave={() => setDropTarget((t) => (t === row.id ? null : t))}
+                    onDragLeave={() => setDropTarget((t) => (t?.hash === row.id ? null : t))}
                     onDrop={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -243,7 +258,7 @@ export function TorrentTable({
                       dragged.current = [];
                       setDropTarget(null);
                     }}
-                    data-drop={dropTarget === row.id || undefined}
+                    data-drop={dropTarget?.hash === row.id ? (dropTarget.after ? "after" : "before") : undefined}
                     data-testid="torrent-row"
                   >
                     {row.getVisibleCells().map((cell) => (
@@ -269,7 +284,7 @@ export function TorrentTable({
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={visibleColumns.length} className="h-32 text-center text-muted-foreground">
-                    {m.no_torrents()}
+                    {loaded ? m.no_torrents() : <NotLoaded />}
                   </td>
                 </tr>
               )}

@@ -3,7 +3,7 @@ import { CopyIcon, KeyRoundIcon, MailIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import { useRunAction } from "@/api/queries";
+import { preferencesQuery, useRunAction } from "@/api/queries";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { copyText } from "@/lib/clipboard";
 import { maskApiKey } from "@/lib/preferences";
-import { preferencesKey, usePreferencesDraft } from "@/lib/preferences/draft";
+import { usePreferencesDraft } from "@/lib/preferences/draft";
 import { m } from "@/paraglide/messages.js";
 
 /**
@@ -41,7 +41,7 @@ export function ApiKeyControl() {
     } else if (what === "delete") {
       await run(() => api.deleteApiKey(), { success: m.api_key_deleted() });
     }
-    await queryClient.invalidateQueries({ queryKey: preferencesKey });
+    await queryClient.invalidateQueries({ queryKey: preferencesQuery.queryKey });
   };
 
   return (

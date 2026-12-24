@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { useVersion } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFeatures, webapiQuery } from "@/lib/features";
 import { formatDuration } from "@/lib/format";
 import { logout, openCreator, openShutdown } from "@/lib/system";
 import { m } from "@/paraglide/messages.js";
@@ -39,10 +40,16 @@ function ActionRow({ title, text, children }: { title: string; text: string; chi
  * logout, shutting down qBittorrent.
  */
 export function SystemSection() {
+  const has = useFeatures();
   const qbt = useVersion();
-  const webapi = useQuery({ queryKey: ["webapiVersion"], queryFn: api.webapiVersion, staleTime: Infinity });
+  const webapi = useQuery(webapiQuery);
   const build = useQuery({ queryKey: ["buildInfo"], queryFn: api.buildInfo, staleTime: Infinity });
-  const process = useQuery({ queryKey: ["processInfo"], queryFn: api.processInfo, staleTime: 60_000 });
+  const process = useQuery({
+    queryKey: ["processInfo"],
+    queryFn: api.processInfo,
+    staleTime: 60_000,
+    enabled: has("processInfo"),
+  });
   const queryClient = useQueryClient();
   const b = build.data;
   const running = process.data ? formatDuration(Date.now() / 1000 - process.data.launch_time) : undefined;
@@ -83,13 +90,15 @@ export function SystemSection() {
         </a>
       </section>
 
-      <section className="flex flex-col gap-2" aria-labelledby="api-key-title">
-        <h3 id="api-key-title" className="font-medium text-sm">
-          {m.api_key_title()}
-        </h3>
-        <p className="text-muted-foreground text-sm">{m.api_key_text()}</p>
-        <ApiKeyControl />
-      </section>
+      {has("apiKey") && (
+        <section className="flex flex-col gap-2" aria-labelledby="api-key-title">
+          <h3 id="api-key-title" className="font-medium text-sm">
+            {m.api_key_title()}
+          </h3>
+          <p className="text-muted-foreground text-sm">{m.api_key_text()}</p>
+          <ApiKeyControl />
+        </section>
+      )}
 
       <section className="flex flex-col divide-y" aria-label={m.system_actions()}>
         <ActionRow title={m.nav_statistics()} text={m.system_statistics_text()}>

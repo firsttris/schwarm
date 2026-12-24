@@ -19,6 +19,8 @@ export interface InputDialogState {
   label: string;
   initial?: string;
   multiline?: boolean;
+  /** Saving nothing means something too (no comment, no own interval). */
+  allowEmpty?: boolean;
   submit: string;
   onSubmit: (value: string) => void;
 }
@@ -31,7 +33,7 @@ export function InputDialog({ state, onClose }: { state: InputDialogState | null
   }, [state]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!state || !value.trim()) return;
+    if (!state || (!value.trim() && !state.allowEmpty)) return;
     state.onSubmit(value.trim());
     onClose();
   };
@@ -67,7 +69,7 @@ export function InputDialog({ state, onClose }: { state: InputDialogState | null
             <Button type="button" variant="outline" onClick={onClose}>
               {m.cancel()}
             </Button>
-            <Button type="submit" disabled={!value.trim()}>
+            <Button type="submit" disabled={!value.trim() && !state?.allowEmpty}>
               {state?.submit}
             </Button>
           </DialogFooter>

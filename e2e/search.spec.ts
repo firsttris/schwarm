@@ -100,6 +100,7 @@ test("manages search plugins in the settings", async ({ page }) => {
   await page.getByRole("switch", { name: "Public Domain Torrents verwenden" }).click();
   await expect(page.getByRole("switch", { name: "Public Domain Torrents verwenden" })).toBeChecked();
   await page.getByRole("button", { name: "Linuxtracker löschen" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Entfernen" }).click();
   await expect(list).not.toContainText("Linuxtracker");
   await page.getByLabel("Plugin hinzufügen").fill("https://example.org/plugins/legittorrents.py");
   await page.getByRole("button", { name: "Hinzufügen", exact: true }).last().click();

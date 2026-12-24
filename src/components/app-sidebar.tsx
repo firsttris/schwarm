@@ -58,6 +58,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useFeatures } from "@/lib/features";
 import { statusLabel } from "@/lib/labels";
 import { openManage } from "@/lib/manage";
 import { logout, openCreator, openShutdown } from "@/lib/system";
@@ -81,6 +82,7 @@ import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import type { TorrentsSearch } from "@/routes/torrents";
 import { ConnectionCard } from "./connection";
+import { FilterMenu } from "./filter-menu";
 import { Logo } from "./logo";
 import { useRssUnread } from "./rss/rss-query";
 
@@ -97,6 +99,7 @@ function AppMenu() {
   const { theme, setTheme } = useTheme();
   const queryClient = useQueryClient();
   const run = useRunAction();
+  const has = useFeatures();
   const { data } = useMaindata();
   const paused = data?.serverState.session_state ?? false;
   return (
@@ -121,12 +124,14 @@ function AppMenu() {
         <DropdownMenuItem onSelect={() => run(() => api.stop(["all"]), { success: m.toast_all_stopped() })}>
           <CirclePauseIcon /> {m.stop_all()}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => run(() => (paused ? api.resumeSession() : api.pauseSession()))}
-          title={m.pause_session_hint()}
-        >
-          {paused ? <PlayIcon /> : <PauseIcon />} {paused ? m.resume_session() : m.pause_session()}
-        </DropdownMenuItem>
+        {has("pauseSession") && (
+          <DropdownMenuItem
+            onSelect={() => run(() => (paused ? api.resumeSession() : api.pauseSession()))}
+            title={m.pause_session_hint()}
+          >
+            {paused ? <PlayIcon /> : <PauseIcon />} {paused ? m.resume_session() : m.pause_session()}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => openManage("categories")}>
           <TagsIcon /> {m.manage_menu()}
         </DropdownMenuItem>
@@ -277,26 +282,30 @@ export function AppSidebar() {
           </SidebarGroupAction>
           <SidebarMenu aria-label={m.categories()}>
             {categories.map((c) => (
-              <SidebarMenuItem key={c.name}>
-                <SidebarMenuButton asChild isActive={onTorrents && search.category === c.name}>
-                  <Link to="/torrents" search={toggle("category", c.name)} onClick={close} title={c.name}>
-                    <FolderIcon style={{ marginLeft: c.depth * 12 }} />
-                    <span>{c.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-                <Count n={countBy(torrents, (t) => matchesCategory(t, c.name))} />
-              </SidebarMenuItem>
+              <FilterMenu key={c.name} filter={{ category: c.name }} label={c.name} onAction={close}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={onTorrents && search.category === c.name}>
+                    <Link to="/torrents" search={toggle("category", c.name)} onClick={close} title={c.name}>
+                      <FolderIcon style={{ marginLeft: c.depth * 12 }} />
+                      <span>{c.label}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <Count n={countBy(torrents, (t) => matchesCategory(t, c.name))} />
+                </SidebarMenuItem>
+              </FilterMenu>
             ))}
             {uncategorized > 0 && (
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={onTorrents && search.category === UNCATEGORIZED}>
-                  <Link to="/torrents" search={toggle("category", UNCATEGORIZED)} onClick={close}>
-                    <FolderIcon className="text-muted-foreground" />
-                    <span className="text-muted-foreground">{m.uncategorized()}</span>
-                  </Link>
-                </SidebarMenuButton>
-                <Count n={uncategorized} />
-              </SidebarMenuItem>
+              <FilterMenu filter={{ category: UNCATEGORIZED }} label={m.uncategorized()} onAction={close}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={onTorrents && search.category === UNCATEGORIZED}>
+                    <Link to="/torrents" search={toggle("category", UNCATEGORIZED)} onClick={close}>
+                      <FolderIcon className="text-muted-foreground" />
+                      <span className="text-muted-foreground">{m.uncategorized()}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <Count n={uncategorized} />
+                </SidebarMenuItem>
+              </FilterMenu>
             )}
           </SidebarMenu>
         </SidebarGroup>
@@ -312,21 +321,23 @@ export function AppSidebar() {
               {data?.tags.map((tag) => {
                 const active = onTorrents && search.tag === tag;
                 return (
-                  <li key={tag}>
-                    <Link
-                      to="/torrents"
-                      search={toggle("tag", tag)}
-                      onClick={close}
-                      aria-current={active ? "true" : undefined}
-                      title={m.tag_count({ n: countBy(torrents, (t) => matchesTag(t, tag)) })}
-                      className={cn(
-                        "inline-flex h-[22px] items-center rounded-md border px-2 font-medium text-xs transition-colors hover:bg-sidebar-accent",
-                        active && "border-transparent bg-primary text-primary-foreground hover:bg-primary/90",
-                      )}
-                    >
-                      {tag}
-                    </Link>
-                  </li>
+                  <FilterMenu key={tag} filter={{ tag }} label={tag} onAction={close}>
+                    <li>
+                      <Link
+                        to="/torrents"
+                        search={toggle("tag", tag)}
+                        onClick={close}
+                        aria-current={active ? "true" : undefined}
+                        title={m.tag_count({ n: countBy(torrents, (t) => matchesTag(t, tag)) })}
+                        className={cn(
+                          "inline-flex h-[22px] items-center rounded-md border px-2 font-medium text-xs transition-colors hover:bg-sidebar-accent",
+                          active && "border-transparent bg-primary text-primary-foreground hover:bg-primary/90",
+                        )}
+                      >
+                        {tag}
+                      </Link>
+                    </li>
+                  </FilterMenu>
                 );
               })}
             </ul>
@@ -339,48 +350,56 @@ export function AppSidebar() {
             {[...hosts.entries()]
               .sort(([a], [b]) => a.localeCompare(b))
               .map(([host, set]) => (
-                <SidebarMenuItem key={host}>
-                  <SidebarMenuButton asChild isActive={onTorrents && search.tracker === host}>
-                    <Link to="/torrents" search={toggle("tracker", host)} onClick={close} title={host}>
-                      <span>{host}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                  <Count n={set.size} />
-                </SidebarMenuItem>
+                <FilterMenu key={host} filter={{ tracker: host }} label={host} onAction={close}>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={onTorrents && search.tracker === host}>
+                      <Link to="/torrents" search={toggle("tracker", host)} onClick={close} title={host}>
+                        <span>{host}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                    <Count n={set.size} />
+                  </SidebarMenuItem>
+                </FilterMenu>
               ))}
             {trackerless > 0 && (
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKERLESS}>
-                  <Link to="/torrents" search={toggle("tracker", TRACKERLESS)} onClick={close}>
-                    <span className="text-muted-foreground">{m.trackerless()}</span>
-                  </Link>
-                </SidebarMenuButton>
-                <Count n={trackerless} />
-              </SidebarMenuItem>
+              <FilterMenu filter={{ tracker: TRACKERLESS }} label={m.trackerless()} onAction={close}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKERLESS}>
+                    <Link to="/torrents" search={toggle("tracker", TRACKERLESS)} onClick={close}>
+                      <span className="text-muted-foreground">{m.trackerless()}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <Count n={trackerless} />
+                </SidebarMenuItem>
+              </FilterMenu>
             )}
             {trackerWarning > 0 && (
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKER_WARNING}>
-                  <Link to="/torrents" search={toggle("tracker", TRACKER_WARNING)} onClick={close}>
-                    <span>{m.tracker_warning()}</span>
-                  </Link>
-                </SidebarMenuButton>
-                <Count n={trackerWarning} />
-              </SidebarMenuItem>
+              <FilterMenu filter={{ tracker: TRACKER_WARNING }} label={m.tracker_warning()} onAction={close}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKER_WARNING}>
+                    <Link to="/torrents" search={toggle("tracker", TRACKER_WARNING)} onClick={close}>
+                      <span>{m.tracker_warning()}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <Count n={trackerWarning} />
+                </SidebarMenuItem>
+              </FilterMenu>
             )}
             {trackerError > 0 && (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={onTorrents && search.tracker === TRACKER_ERROR}
-                  className="text-destructive hover:text-destructive data-[active=true]:text-destructive"
-                >
-                  <Link to="/torrents" search={toggle("tracker", TRACKER_ERROR)} onClick={close}>
-                    <span>{m.tracker_error()}</span>
-                  </Link>
-                </SidebarMenuButton>
-                <SidebarMenuBadge className="text-destructive tabular-nums">{trackerError}</SidebarMenuBadge>
-              </SidebarMenuItem>
+              <FilterMenu filter={{ tracker: TRACKER_ERROR }} label={m.tracker_error()} onAction={close}>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={onTorrents && search.tracker === TRACKER_ERROR}
+                    className="text-destructive hover:text-destructive data-[active=true]:text-destructive"
+                  >
+                    <Link to="/torrents" search={toggle("tracker", TRACKER_ERROR)} onClick={close}>
+                      <span>{m.tracker_error()}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  <SidebarMenuBadge className="text-destructive tabular-nums">{trackerError}</SidebarMenuBadge>
+                </SidebarMenuItem>
+              </FilterMenu>
             )}
           </SidebarMenu>
         </SidebarGroup>

@@ -18,7 +18,7 @@ import { lazyNamed, WhenUsed } from "@/lib/lazy";
 import { m } from "@/paraglide/messages.js";
 import { torrentDialogStore } from "./torrent-actions";
 
-/** Remove (with "Dateien auch löschen"), set location and rename, opened from any torrent menu. */
+/** Remove (with "Dateien auch löschen"), set location, rename, new category and new tag, opened from any torrent menu. */
 const LimitsDialog = lazyNamed(() => import("./limits-dialog"), "LimitsDialog");
 
 export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) => void }) {
@@ -34,7 +34,9 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
   useEffect(() => {
     if (!dialog) return;
     setDeleteFiles(false);
-    setValue(dialog.kind === "rename" ? (first?.name ?? "") : (first?.save_path ?? ""));
+    setValue(
+      dialog.kind === "rename" ? (first?.name ?? "") : dialog.kind === "location" ? (first?.save_path ?? "") : "",
+    );
   }, [dialog]);
 
   const close = () => torrentDialogStore.set(null);
@@ -53,6 +55,19 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
       await run(() => api.setLocation(hashes, value.trim()), { success: m.toast_moved() });
     } else if (dialog.kind === "rename" && first && value.trim()) {
       await run(() => api.rename(first.hash, value.trim()));
+    } else if (dialog.kind === "category" && value.trim()) {
+      const category = value.trim().replace(/^\/+|\/+$/g, "");
+      await run(async () => {
+        if (!data?.categories[category]) await api.createCategory(category, { savePath: "" });
+        await api.setCategory(hashes, category);
+      });
+    } else if (dialog.kind === "tag") {
+      const tags = value
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      // qBittorrent creates tags it does not know (addTagsAction)
+      if (tags.length) await run(() => api.addTags(hashes, tags));
     }
   };
 
@@ -120,6 +135,25 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
               <div className="flex flex-col gap-2">
                 <Label htmlFor="rename">{m.name()}</Label>
                 <Input id="rename" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+              </div>
+            </>
+          )}
+          {(dialog?.kind === "category" || dialog?.kind === "tag") && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{dialog.kind === "category" ? m.category_new_title() : m.tags_new()}</DialogTitle>
+                <DialogDescription className="break-all">{name}</DialogDescription>
+              </DialogHeader>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="new-name">{m.name()}</Label>
+                <Input
+                  id="new-name"
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder={dialog.kind === "tag" ? m.add_tags_placeholder() : undefined}
+                  autoFocus
+                />
+                {dialog.kind === "category" && <p className="text-muted-foreground text-sm">{m.category_new_text()}</p>}
               </div>
             </>
           )}

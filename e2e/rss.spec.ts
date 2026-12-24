@@ -36,6 +36,12 @@ test("feeds: read an article, download it, add and rename a feed", async ({ page
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(feeds.getByRole("button", { name: "Debian", exact: true })).toBeVisible();
 
+  await feeds.getByRole("button", { name: "Aktionen für Debian" }).click();
+  await page.getByRole("menuitem", { name: "Entfernen" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Debian entfernen?");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Entfernen" }).click();
+  await expect(feeds.getByRole("button", { name: "Debian", exact: true })).toHaveCount(0);
+
   await feeds.getByRole("button", { name: /^Alle Artikel/ }).click();
   await page.getByRole("button", { name: "Alle gelesen" }).click();
   await expect(feeds.getByRole("button", { name: /^Alle Artikel$/ })).toBeVisible();
@@ -65,6 +71,7 @@ test("rules: live preview, save, toggle, delete", async ({ page }) => {
   await expect(list.getByRole("switch", { name: "Fedora Workstation aktiv" })).toBeChecked();
 
   await editor.getByRole("button", { name: "Ubuntu LTS löschen" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Löschen" }).click();
   await expect(list).not.toContainText("Ubuntu LTS");
 });
 
