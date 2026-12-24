@@ -30,12 +30,20 @@ function current(): SyncedSettings {
   return { density, columns, titleSpeed, addCategory: defaultCategoryStore.get() };
 }
 
-const untouched = JSON.stringify({
+const untouched: SyncedSettings = {
   density: "comfortable",
   columns: defaultColumns,
   titleSpeed: true,
   addCategory: "",
-} satisfies SyncedSettings);
+};
+
+/** Only what changed is stored, so an old copy here does not undo what another device changed. */
+function changes(before: Partial<SyncedSettings>, now: SyncedSettings): Partial<SyncedSettings> {
+  const differs = ([key, value]: [string, unknown]) =>
+    JSON.stringify(value) !== JSON.stringify(before[key as keyof SyncedSettings]);
+  return Object.fromEntries(Object.entries(now).filter(differs));
+}
+const same = (a: SyncedSettings, b: SyncedSettings) => Object.keys(changes(a, b)).length === 0;
 
 /**
  * Keeps Schwarm's settings in qBittorrent's store for WebUIs (clientdata/load and store,
@@ -52,27 +60,32 @@ export function useSyncedSettings(ready: boolean) {
     const start = async () => {
       // the version first: an older qBittorrent has nothing to ask
       await queryClient.ensureQueryData(webapiQuery);
-      const before = JSON.stringify(current());
-      const stored = readSynced(await api.loadClientData());
+      const before = current();
+      const stored = readSynced(await api.loadClientData(Object.keys(untouched)));
       if (stopped) return;
-      let last = JSON.stringify(current());
+      let last: Partial<SyncedSettings> = current();
       let queue = Promise.resolve();
       const save = () => {
-        const next = current();
-        const text = JSON.stringify(next);
-        if (text === last) return;
-        last = text;
+        const now = current();
+        const next = changes(last, now);
+        if (!Object.keys(next).length) return;
+        last = now;
         // one after another, so the last change wins; a lost one stays in this browser
         queue = queue.then(() => api.storeClientData(next)).catch(() => undefined);
       };
-      if (stored && last === before) {
+      const empty = !stored || Object.keys(stored).length === 0;
+      if (!empty && same(before, current())) {
         const { addCategory, ...ui } = stored;
         preferencesStore.set((p) => ({ ...p, ...ui }));
         if (addCategory !== undefined) defaultCategoryStore.set(addCategory);
-        last = JSON.stringify(current());
-      } else if (last !== untouched) {
-        // the first device brings what it has, or something was changed while loading
-        last = "";
+        last = current();
+      } else if (!empty) {
+        // something was changed while loading
+        last = before;
+        save();
+      } else if (!same(untouched, current())) {
+        // the first device brings what it has
+        last = {};
         save();
       }
       const subscriptions = [preferencesStore.subscribe(save), defaultCategoryStore.subscribe(save)];

@@ -94,8 +94,8 @@ async function post(path: string, params: Params | FormData = {}): Promise<strin
   return res.text();
 }
 
-/** Schwarm's entry in qBittorrent's store for WebUIs. */
-const CLIENT_DATA = "schwarm";
+/** Schwarm's entries in qBittorrent's store for WebUIs start with this. */
+const CLIENT_DATA = "schwarm.";
 
 const hashes = (list: string[]) => list.join("|");
 
@@ -353,14 +353,17 @@ export const api = {
   /** Replaces all cookies (setCookiesAction); without expirationDate a cookie ends with the session. */
   setCookies: (cookies: Cookie[]) => post("app/setCookies", { cookies: JSON.stringify(cookies) }),
 
-  // clientdata (clientdatacontroller.cpp): a store for WebUIs, by key
-  loadClientData: async (): Promise<unknown> =>
-    (await get("clientdata/load", z.record(z.string(), z.unknown()), { keys: JSON.stringify([CLIENT_DATA]) }))[
-      CLIENT_DATA
-    ],
+  // clientdata (clientdatacontroller.cpp): a store for WebUIs, by key. Each
+  // setting has its own key, because storing leaves the keys alone that are not sent
+  loadClientData: async (keys: string[]): Promise<Record<string, unknown>> => {
+    const params = { keys: JSON.stringify(keys.map((key) => CLIENT_DATA + key)) };
+    const stored = await get("clientdata/load", z.record(z.string(), z.unknown()), params);
+    return Object.fromEntries(Object.entries(stored).map(([key, value]) => [key.slice(CLIENT_DATA.length), value]));
+  },
   /** `keepalive`: a change right before the page closes still arrives. */
   storeClientData: async (value: object) => {
-    const body = toSearch({ data: JSON.stringify({ [CLIENT_DATA]: value }) });
+    const data = Object.fromEntries(Object.entries(value).map(([key, v]) => [CLIENT_DATA + key, v]));
+    const body = toSearch({ data: JSON.stringify(data) });
     await request("clientdata/store", { method: "POST", body, keepalive: true });
   },
 
