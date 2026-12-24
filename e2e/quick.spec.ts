@@ -1,4 +1,4 @@
-import { expect, openTorrents, serverTorrent, test } from "./fixtures";
+import { expect, openTorrents, resetMock, serverTorrent, test } from "./fixtures";
 
 test("quick search finds torrents, pages and actions", async ({ page }) => {
   await openTorrents(page);
@@ -65,4 +65,15 @@ test("in the background a finished download is a notification of the system", as
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown))
     .toEqual([expect.stringMatching(/^Fertig geladen: Fedora/)]);
+});
+
+test("the keys of the quick search do nothing on the login page", async ({ page }) => {
+  await resetMock(page, { auth: true });
+  await page.goto("./");
+  await page.getByLabel("Benutzername").fill("admin");
+  await page.getByLabel("Passwort").fill("adminadmin");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: "Anmelden" }).click();
+  await expect(page.getByTestId("torrent-row").first()).toBeVisible();
+  await expect(page.getByTestId("quick-search")).toHaveCount(0);
 });

@@ -321,6 +321,8 @@ export function createMockApi(initial: MockOptions = {}) {
         last_external_address_v6: "",
         free_space_on_disk: 412 * units.GB,
         queueing: true,
+        // optional and off by default until 5.2 (WebAPI 2.15.0), then always on
+        ...(older(options.webapi, "2.15.0") ? { use_subcategories: false } : {}),
         refresh_interval: 1500,
         use_alt_speed_limits: altSpeed,
         session_state: sessionPaused,
@@ -915,6 +917,8 @@ export function createMockApi(initial: MockOptions = {}) {
         const name = p.get("category") ?? "";
         const category = categories[name];
         if (!category) return text("Conflict", 409);
+        // before 5.3 what is not sent is reset (editCategoryAction at release-5.0.0 … 5.2.0)
+        if (older(options.webapi, "2.16.2")) category.download_path = null;
         Object.assign(category, categoryOptions(p));
         return ok();
       }
@@ -1284,7 +1288,9 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "torrents/removeTrackers": {
-        const rm = (p.get("urls") ?? "").split("|").map(decodeURIComponent);
+        const rm = (p.get("urls") ?? "").split("|");
+        // 5.0 takes the URLs as they are (removeTrackersAction at release-5.0.0)
+        if (!older(options.webapi, "2.11.4")) rm.splice(0, rm.length, ...rm.map(decodeURIComponent));
         const which = p.get("hash") ?? "";
         const many = !older(options.webapi, "2.11.9");
         const all = many && which === "*" ? torrents : many ? which.split("|").map(find) : [find(which)];

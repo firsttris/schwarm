@@ -107,3 +107,78 @@ test("edits the comment of a torrent", async ({ page }) => {
   await expect(panel).toContainText("Für den Filmabend");
   expect((await serverTorrent(page, "Sintel")).comment).toBe("Für den Filmabend");
 });
+
+test("qBittorrent 5.1: a new folder for a category keeps its folder for unfinished files", async ({ page }) => {
+  await resetMock(page, { webapi: "2.11.4" });
+  await page.request.post("./api/v2/torrents/editCategory", {
+    form: { category: "Linux", savePath: "/downloads/linux", downloadPathEnabled: "true", downloadPath: "/scratch" },
+  });
+  await page.goto("./#/settings");
+  await page.getByLabel("Linux", { exact: true }).fill("/data/linux");
+  await page.getByLabel("Linux", { exact: true }).blur();
+  await expect(page.getByText("Kategorie gespeichert")).toBeVisible();
+  const data = await (await page.request.get("./api/v2/sync/maindata?rid=0")).json();
+  expect(data.categories.Linux).toMatchObject({ savePath: "/data/linux", download_path: "/scratch" });
+});
+
+test("qBittorrent 5.1: without subcategories the folder has the whole name of the category", async ({ page }) => {
+  await resetMock(page, { webapi: "2.11.4" });
+  await page.request.post("./api/v2/torrents/createCategory", { form: { category: "Filme/4K", savePath: "" } });
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  const dialog = page.getByTestId("add-dialog");
+  await dialog.getByLabel("Kategorie").click();
+  await page.getByRole("option", { name: "Filme/4K" }).click();
+  // categorySavePath in sessionimpl.cpp at release-5.1.0
+  await expect(dialog.getByLabel("Speichern in")).toHaveValue("/downloads/Filme/4K");
+});
+
+test("qBittorrent 5.1: says when a torrent could not be added", async ({ page }) => {
+  await resetMock(page, { webapi: "2.11.4" });
+  // 200 with "Fails.", for example for a torrent that is already there (addAction at release-5.1.0)
+  await page.route("**/api/v2/torrents/add", (route) => route.fulfill({ status: 200, body: "Fails." }));
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  const dialog = page.getByTestId("add-dialog");
+  await dialog
+    .getByLabel("Magnet-Link oder URL")
+    .fill("magnet:?xt=urn:btih:9c2e6b8f2b4e0f6c3a1d5e7f9a0b1c2d3e4f5a6b&dn=Cosmos+Laundromat+4K");
+  await dialog.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(page.getByText("Das hat nicht geklappt")).toBeVisible();
+  await expect(dialog).toBeVisible();
+});
+
+test("qBittorrent 5.0: removes a tracker with an escaped sign in its address", async ({ page }) => {
+  await resetMock(page, { webapi: "2.11.2" });
+  const hash = String((await serverTorrent(page, "debian")).hash);
+  const url = "https://escaped.example.org/announce?key=a%2Fb";
+  await page.request.post("./api/v2/torrents/addTrackers", { form: { hash, urls: url } });
+  await openTorrents(page);
+  const tracker = page.locator("[data-sidebar=sidebar]").getByRole("link", { name: "escaped.example.org" });
+  await tracker.click({ button: "right", delay: 50 });
+  await page.getByRole("menuitem", { name: "Tracker aus allen Torrents entfernen …" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Entfernen" }).click();
+  await expect(page.getByText(/escaped\.example\.org. entfernt/)).toBeVisible();
+  const left = await (await page.request.get(`./api/v2/torrents/trackers?hash=${hash}`)).json();
+  expect(left.map((t: { url: string }) => t.url)).not.toContain(url);
+});
+
+test("two open browsers do not undo each other's settings", async ({ page, browser }) => {
+  await openTorrents(page);
+  const other = await browser.newContext({ locale: "de-DE", viewport: { width: 1440, height: 900 } });
+  const second = await other.newPage();
+  await second.goto(new URL("./#/settings?section=ui", page.url().replace(/#.*/, "")).href);
+  const stored = second.waitForResponse(/clientdata\/store$/);
+  await second.getByLabel("Beliebtheit").check();
+  await stored;
+  await other.close();
+
+  // the first one still has the old columns and changes something else
+  await page.goto("./#/settings?section=ui");
+  const again = page.waitForResponse(/clientdata\/store$/);
+  await page.getByLabel("Kompakt").check();
+  await again;
+  const data = JSON.stringify(await (await page.request.get("./api/v2/clientdata/load")).json());
+  expect(data).toContain("compact");
+  expect(data).toContain("popularity");
+});

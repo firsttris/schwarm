@@ -40,6 +40,14 @@ test("says when qBittorrent stops answering, and recovers", async ({ page }) => 
   await expect(page.getByTestId("offline-banner")).toHaveCount(0, { timeout: 10_000 });
 });
 
+test("says so too when the device itself has no network", async ({ page, context }) => {
+  await openTorrents(page);
+  await context.setOffline(true);
+  await expect(page.getByTestId("offline-banner")).toContainText("Die Angaben sind von", { timeout: 10_000 });
+  await context.setOffline(false);
+  await expect(page.getByTestId("offline-banner")).toHaveCount(0, { timeout: 10_000 });
+});
+
 test("waits for qBittorrent instead of showing an empty list", async ({ page }) => {
   // no answer yet
   await page.route("**/api/v2/**", () => undefined);

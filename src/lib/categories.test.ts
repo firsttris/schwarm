@@ -17,6 +17,11 @@ describe("categorySavePath", () => {
   });
   it("puts a relative folder below the default folder", () => expect(path("Musik")).toBe("/downloads/musik/flac"));
   it("is the default folder without a category", () => expect(path("")).toBe("/downloads/"));
+  it("names the folder like qBittorrent 5.3 (toValidFileName in fs.cpp)", () => {
+    // only Windows forbids these characters
+    expect(path("Kino: Drama?")).toBe("/downloads/Kino: Drama?");
+    expect(categorySavePath("Was?/Kino : Drama", {}, "D:\\Torrents")).toBe("D:\\Torrents\\Was\\Kino  Drama");
+  });
   it("keeps Windows separators", () =>
     expect(categorySavePath("Serien", categories, "D:\\Torrents")).toBe("D:\\Torrents\\Serien"));
 });
