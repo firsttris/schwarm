@@ -17,10 +17,17 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
   export .torrent, remove with or without files, and limits (speed, ratio, seeding time); with
   several torrents selected, the limits dialog changes only what you edit.
 - **Queue**: move up and down from the menu, or drag rows while sorted by queue position.
+- **Quick search** with `/` or Ctrl+K: jump to a torrent, a page or a category, or run an action
+  such as the slow mode or stopping everything.
+- **When a download has finished**, Schwarm can tell you with a notification of the browser (needs
+  HTTPS; switch it on in the settings under "Interface"). The tab title shows the speed.
 - **Keyboard**: arrows, Shift and Ctrl to select, Space to start or stop, Del to remove, F2 to
   rename, Enter for the details.
 
 ## Details
+
+On the desktop the details open next to the list, so you can go through your torrents while they
+stay open.
 
 - **Overview**: speed chart of the last minutes, key figures, pieces bar, all other details folded.
 - **Files**: file tree with priorities (skip, normal, high, maximum) and a filter; rename one file

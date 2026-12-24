@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { isStopped, type TextFilter } from "@/lib/torrents";
+import { toggleColumn, usePreferences } from "@/lib/ui-preferences";
 import { m } from "@/paraglide/messages.js";
 import { FacetedFilter, type FacetOption } from "./faceted-filter";
 import { dropdownKit, TorrentMenuItems, useTorrentActions } from "./torrent-actions";
@@ -48,6 +49,7 @@ export function Toolbar({
   facets: Facet[];
 }) {
   const actions = useTorrentActions();
+  const prefs = usePreferences();
   const anyRunning = selected.some((t) => !isStopped(t));
   const filtered = text.text || facets.some((f) => f.selected.length);
   const placeholder =
@@ -161,8 +163,8 @@ export function Toolbar({
               .map((c) => (
                 <DropdownMenuCheckboxItem
                   key={c.id}
-                  checked={c.getIsVisible()}
-                  onCheckedChange={(v) => c.toggleVisibility(v)}
+                  checked={prefs.columns.includes(c.id)}
+                  onCheckedChange={(v) => toggleColumn(c.id, v)}
                   onSelect={(e) => e.preventDefault()}
                 >
                   {c.columnDef.meta?.label?.() ?? c.id}

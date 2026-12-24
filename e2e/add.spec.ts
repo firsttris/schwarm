@@ -22,6 +22,22 @@ test("adds a magnet link with a category", async ({ page }) => {
   expect((await serverTorrent(page, "Cosmos")).save_path).toBe("/downloads/filme");
 });
 
+test("remembers a category for the next torrent", async ({ page }) => {
+  await openTorrents(page);
+  const dialog = page.getByTestId("add-dialog");
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await dialog.getByLabel("Magnet-Link oder URL").fill(magnet);
+  await dialog.getByLabel("Kategorie").click();
+  await page.getByRole("option", { name: "Filme" }).click();
+  await dialog.getByLabel("Als Vorgabe merken").check();
+  await dialog.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(dialog.getByLabel("Kategorie")).toContainText("Filme");
+  await expect(dialog.getByLabel("Als Vorgabe merken")).toHaveCount(0);
+});
+
 test("leaves the folder to qBittorrent when it manages torrents automatically", async ({ page }) => {
   await page.request.post("./api/v2/app/setPreferences", {
     form: { json: JSON.stringify({ auto_tmm_enabled: true, add_stopped_enabled: true }) },

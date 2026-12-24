@@ -17,7 +17,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Automatic torrent management, super seeding, sequential download, first/last piece first | Context menu → "Erweitert" as checkbox items | 1 |
 | Per-torrent limits: download, upload, ratio and seeding time | Context menu → "Limits …" (one dialog for all); for several torrents only what was changed is sent, different values show as "verschieden" | 2 |
 | Force recheck, force reannounce | Context menu | 1 |
-| Queue: top, up, down, bottom | Context menu → "Warteschlange" (shown when queueing is on); drag rows while sorted by the "Warteschlange" column | 1 (menu), 2 (drag) |
+| Queue: top, up, down, bottom | Context menu → "Warteschlange" (shown when queueing is on); drag rows while sorted by the "Warteschlange" column (one or two requests with `topPrio`/`bottomPrio` for any distance) | 1 (menu), 2 (drag) |
 | Copy: name, info hash v1/v2, magnet, torrent ID, comment, content path | Context menu → "Kopieren" | 1 |
 | Export .torrent | Context menu | 1 |
 | Start all / stop all, pause/resume session | Menu behind the app name in the sidebar ("Alles anhalten" / "Weitermachen") | 2 |

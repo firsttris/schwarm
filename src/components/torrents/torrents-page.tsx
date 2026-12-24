@@ -6,11 +6,12 @@ import {
   useReactTable,
   type VisibilityState,
 } from "@tanstack/react-table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMaindata } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useElementWidth } from "@/hooks/use-element-width";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { kindLabel, statusLabel } from "@/lib/labels";
 import { lazyNamed, WhenUsed } from "@/lib/lazy";
@@ -28,12 +29,12 @@ import {
   textMatcher,
   UNCATEGORIZED,
 } from "@/lib/torrents";
-import { preferencesStore, usePreferences } from "@/lib/ui-preferences";
+import { usePreferences } from "@/lib/ui-preferences";
 import { m } from "@/paraglide/messages.js";
 import { Route, type TorrentsSearch } from "@/routes/torrents";
 import { NotLoaded } from "../connection";
 import { PageHeader } from "../page-header";
-import { torrentColumns } from "./columns";
+import { fitColumns, torrentColumns } from "./columns";
 import { PhoneList } from "./phone-list";
 import { PhoneToolbar, SelectionBar } from "./phone-toolbar";
 import { RowActions } from "./row-actions";
@@ -122,9 +123,14 @@ export function TorrentsPage() {
     );
   }, [scoped, text, statusFacet, categoryFacet]);
 
+  const panelOpen = !!search.torrent && !isMobile;
+  const listRef = useRef<HTMLDivElement>(null);
+  const listWidth = useElementWidth(listRef);
+
+  // Opening is a step back in the browser; going through torrents while they are open is not
   const openDetails = useCallback(
-    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }) }),
-    [navigate],
+    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }), replace: panelOpen }),
+    [navigate, panelOpen],
   );
 
   const columns = useMemo(
@@ -133,11 +139,11 @@ export function TorrentsPage() {
   );
 
   const columnVisibility = useMemo<VisibilityState>(() => {
-    const visible = new Set(prefs.columns);
+    const visible = panelOpen ? fitColumns(columns, prefs.columns, listWidth) : new Set(prefs.columns);
     return Object.fromEntries(
       columns.filter((c) => c.enableHiding !== false).map((c) => [c.id as string, visible.has(c.id as string)]),
     );
-  }, [columns, prefs.columns]);
+  }, [columns, prefs.columns, panelOpen, listWidth]);
 
   const table = useReactTable({
     data: rows,
@@ -151,13 +157,6 @@ export function TorrentsPage() {
     onSortingChange: (updater) =>
       sortingStore.set((s) => ({ sorting: typeof updater === "function" ? updater(s.sorting) : updater })),
     onRowSelectionChange: setRowSelection,
-    onColumnVisibilityChange: (updater) => {
-      const next = typeof updater === "function" ? updater(columnVisibility) : updater;
-      preferencesStore.set((p) => ({
-        ...p,
-        columns: columns.map((c) => c.id as string).filter((id) => next[id] ?? id === "name"),
-      }));
-    },
     enableSortingRemoval: true,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -195,6 +194,12 @@ export function TorrentsPage() {
 
   const crumb = crumbFor(search);
   const phoneStatus = search.status ?? "all";
+
+  const details = (
+    <WhenUsed active={!!search.torrent}>
+      <TorrentDetails hash={search.torrent} />
+    </WhenUsed>
+  );
 
   return (
     <>
@@ -245,40 +250,50 @@ export function TorrentsPage() {
           {selecting && <SelectionBar table={table} selected={selected} onClose={endSelecting} />}
         </>
       ) : (
-        <main className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-semibold text-2xl tracking-tight">{m.nav_torrents()}</h1>
-            <p className="text-muted-foreground" data-testid="summary">
-              {loaded ? summary(scoped) : <NotLoaded />}
-            </p>
-          </div>
-          <Toolbar
-            table={table}
-            text={text}
-            onText={setText}
-            selected={selected}
-            facets={[
-              {
-                title: m.col_status(),
-                options: statusOptions,
-                selected: statusFacet,
-                onChange: (status) => filterStore.set((s) => ({ ...s, status })),
-              },
-              {
-                title: m.col_category(),
-                options: categoryOptions,
-                selected: categoryFacet,
-                onChange: (category) => filterStore.set((s) => ({ ...s, category })),
-              },
-            ]}
-          />
-          <TorrentTable table={table} loaded={loaded} selected={selected} onOpen={openDetails} />
-          <TableFooter table={table} />
-        </main>
+        <div className="flex min-w-0 flex-1">
+          <main className="flex min-w-0 flex-1 flex-col gap-4 px-6 py-5">
+            <div ref={listRef} aria-hidden className="-mb-4 h-0" />
+            <div className="flex flex-col gap-1">
+              <h1 className="font-semibold text-2xl tracking-tight">{m.nav_torrents()}</h1>
+              <p className="text-muted-foreground" data-testid="summary">
+                {loaded ? summary(scoped) : <NotLoaded />}
+              </p>
+            </div>
+            <Toolbar
+              table={table}
+              text={text}
+              onText={setText}
+              selected={selected}
+              facets={[
+                {
+                  title: m.col_status(),
+                  options: statusOptions,
+                  selected: statusFacet,
+                  onChange: (status) => filterStore.set((s) => ({ ...s, status })),
+                },
+                {
+                  title: m.col_category(),
+                  options: categoryOptions,
+                  selected: categoryFacet,
+                  onChange: (category) => filterStore.set((s) => ({ ...s, category })),
+                },
+              ]}
+            />
+            <TorrentTable
+              table={table}
+              loaded={loaded}
+              selected={selected}
+              onOpen={openDetails}
+              allTorrents={all}
+              onSelectOne={(hash) => panelOpen && openDetails(hash)}
+              panelOpen={panelOpen}
+            />
+            <TableFooter table={table} />
+          </main>
+          {details}
+        </div>
       )}
-      <WhenUsed active={!!search.torrent}>
-        <TorrentDetails hash={search.torrent} />
-      </WhenUsed>
+      {isMobile && details}
       <TorrentDialogs
         onRemoved={(hashes) => {
           if (search.torrent && hashes.includes(search.torrent))

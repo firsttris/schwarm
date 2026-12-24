@@ -1,4 +1,4 @@
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import {
   Breadcrumb,
@@ -8,9 +8,11 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { openAddDialog } from "@/lib/add-dialog";
+import { openQuickSearch } from "@/lib/quick-search";
 import { m } from "@/paraglide/messages.js";
 import { ConnectionBadge } from "./connection";
 import { SpeedMenu } from "./speed-menu";
@@ -39,6 +41,17 @@ export function PageHeader({ crumbs, title, phoneExtra }: { crumbs: string[]; ti
           </BreadcrumbList>
         </Breadcrumb>
         <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="font-normal text-muted-foreground"
+            onClick={openQuickSearch}
+            aria-label={m.quick_search()}
+          >
+            <SearchIcon />
+            <span className="hidden lg:inline">{m.quick_search()}</span>
+            <Kbd>/</Kbd>
+          </Button>
           <SpeedMenu />
           <Button size="sm" onClick={() => openAddDialog()}>
             <PlusIcon />

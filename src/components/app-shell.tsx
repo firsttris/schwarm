@@ -7,10 +7,12 @@ import { addDialogStore } from "@/lib/add-dialog";
 import { confirmStore } from "@/lib/confirm";
 import { lazyNamed, WhenUsed } from "@/lib/lazy";
 import { manageStore } from "@/lib/manage";
+import { quickSearchStore, useQuickSearchKeys } from "@/lib/quick-search";
 import { systemStore } from "@/lib/system";
 import { ThemeSync } from "@/lib/theme";
 import { DropZone } from "./add-torrent/drop-zone";
 import { AppSidebar } from "./app-sidebar";
+import { BrowserStatus } from "./browser-status";
 import { OfflineBanner } from "./connection";
 import { LoginScreen } from "./login-screen";
 import { PhoneNav } from "./phone-nav";
@@ -26,12 +28,15 @@ const AddTorrentDialog = lazyNamed(() => import("./add-torrent/add-torrent-dialo
 const CategoriesDialog = lazyNamed(() => import("./categories-dialog"), "CategoriesDialog");
 const ConfirmDialog = lazyNamed(() => import("./confirm-dialog"), "ConfirmDialog");
 const CreatorDialog = lazyNamed(() => import("./creator-dialog"), "CreatorDialog");
+const QuickSearch = lazyNamed(() => import("./quick-search"), "QuickSearch");
 const ShutdownDialog = lazyNamed(() => import("./shutdown-dialog"), "ShutdownDialog");
 
 export function AppShell() {
   const addOpen = addDialogStore.use().open;
   const manageOpen = manageStore.use().open;
   const confirmOpen = confirmStore.use().open;
+  const quickOpen = quickSearchStore.use().open;
+  useQuickSearchKeys();
   const system = systemStore.use();
   const loginRequired = useLoginRequired();
   const version = useVersion();
@@ -83,6 +88,10 @@ export function AppShell() {
       <WhenUsed active={confirmOpen}>
         <ConfirmDialog />
       </WhenUsed>
+      <WhenUsed active={quickOpen}>
+        <QuickSearch />
+      </WhenUsed>
+      <BrowserStatus />
       <DropZone />
       <Toaster />
     </TooltipProvider>

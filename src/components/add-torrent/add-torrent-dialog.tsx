@@ -29,7 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { addDialogStore } from "@/lib/add-dialog";
+import { addDialogStore, defaultCategoryStore } from "@/lib/add-dialog";
 import { categorySavePath } from "@/lib/categories";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,9 @@ export function AddTorrentDialog() {
   const [tab, setTab] = useState<"link" | "file">("link");
   const [links, setLinks] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [category, setCategory] = useState(NONE);
+  const [chosenCategory, setCategory] = useState(NONE);
+  const [rememberCategory, setRememberCategory] = useState(false);
+  const defaultCategory = defaultCategoryStore.use();
   const [savePath, setSavePath] = useState("");
   const [pathTouched, setPathTouched] = useState(false);
   /** Undefined until it is ticked or unticked: then qBittorrent's "add stopped" option decides. */
@@ -139,13 +141,19 @@ export function AddTorrentDialog() {
 
   const categories = Object.values(data?.categories ?? {}).sort((a, b) => a.name.localeCompare(b.name));
 
+  // A remembered category can be gone by now
+  const category = data?.categories[chosenCategory] ? chosenCategory : NONE;
+  const categoryValue = category === NONE ? "" : category;
+
   // Reset the form whenever the dialog opens
   useEffect(() => {
     if (!state.open) return;
     setTab(state.files.length ? "file" : "link");
     setLinks(state.links);
     setFiles(state.files);
-    setCategory(NONE);
+    const remembered = defaultCategoryStore.get();
+    setCategory(remembered || NONE);
+    setRememberCategory(false);
     setSavePath("");
     setPathTouched(false);
     setStart(undefined);
@@ -258,7 +266,10 @@ export function AddTorrentDialog() {
       { success: m.toast_added({ n: tab === "link" ? linkList.length : files.length }) },
     );
     setBusy(false);
-    if (result !== undefined) close();
+    if (result !== undefined) {
+      if (rememberCategory) defaultCategoryStore.set(categoryValue);
+      close();
+    }
   };
 
   const addFiles = (list: FileList | null) => {
@@ -409,6 +420,13 @@ export function AddTorrentDialog() {
                   ))}
                 </SelectContent>
               </Select>
+              {categoryValue !== defaultCategory && (
+                <CheckField
+                  checked={rememberCategory}
+                  onChange={setRememberCategory}
+                  label={m.add_category_default()}
+                />
+              )}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="add-path">{m.add_save_in()}</Label>

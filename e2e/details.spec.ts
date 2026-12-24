@@ -1,6 +1,6 @@
-import { expect, openTorrents, test } from "./fixtures";
+import { expect, openTorrents, row, test } from "./fixtures";
 
-test("details sheet shows the four tabs", async ({ page }) => {
+test("details panel shows the four tabs", async ({ page }) => {
   await openTorrents(page);
   await page.getByRole("button", { name: "Sintel (2010) 4K Open Movie", exact: true }).click();
   const sheet = page.getByTestId("details-sheet");
@@ -40,4 +40,28 @@ test("details sheet shows the four tabs", async ({ page }) => {
 
   await sheet.getByRole("button", { name: "Schließen" }).click();
   await expect(page).not.toHaveURL(/torrent=/);
+});
+
+test("the list stays usable next to the open details", async ({ page }) => {
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Sintel (2010) 4K Open Movie", exact: true }).click();
+  const panel = page.getByTestId("details-sheet");
+  await expect(panel.getByRole("heading", { name: "Sintel" })).toBeVisible();
+  // the list makes room instead of scrolling sideways
+  const table = page.getByTestId("torrent-table");
+  await expect.poll(() => table.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+
+  await panel.getByRole("tab", { name: "Dateien" }).click();
+  await row(page, "Fedora").click({ position: { x: 60, y: 10 } });
+  await expect(panel.getByRole("heading", { name: "Fedora" })).toBeVisible();
+  await expect(panel.getByRole("tab", { name: "Dateien" })).toHaveAttribute("aria-selected", "true");
+  // opening was one step in the browser's history, changing the torrent was none
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/torrents$/);
+  await expect(panel).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Sintel (2010) 4K Open Movie", exact: true }).click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
 });

@@ -84,8 +84,8 @@ Rules, because the user explicitly does not want it to look like generated "AI d
   icon plus a word, not a coloured pill.
 - shadcn patterns as in their examples: **sidebar** (`variant="inset"`) with groups and
   `SidebarMenuBadge` counters, header with `SidebarTrigger` and breadcrumb, **data table** with
-  checkboxes, sortable headers, dashed faceted filter buttons, "View" column menu, pagination
-  footer ("2 of 10 row(s) selected"), **Sheet** from the right for torrent details, **Dialog** for
+  checkboxes, sortable headers, dashed faceted filter buttons, "View" column menu, a
+  footer ("2 of 10 row(s) selected") without pages, a panel next to the list for torrent details, **Dialog** for
   adding, **ContextMenu** and **DropdownMenu** for actions, **Tabs**, **Switch**, **Checkbox**,
   **RadioGroup**, **Badge**, **Progress**, **Command** for the `/` quick search.
 - Font Geist, numbers with `tabular-nums`, Geist Mono only for paths, hashes and IPs.
@@ -100,7 +100,7 @@ Rules, because the user explicitly does not want it to look like generated "AI d
   visible, slower when hidden. Keep the merged state in the TanStack Query cache; never refetch the
   whole list.
 - Details through `torrents/properties`, `files`, `trackers`, `webseeds`, `sync/torrentPeers`,
-  `torrents/pieceStates`, polled only while the sheet is open.
+  `torrents/pieceStates`, polled only while the details are open.
 - Actions are `POST` with form data; update optimistically where it is safe (start/stop, category,
   tags), then let the next `maindata` correct it.
 - Wrap the API in one typed client (`src/api/`) with Zod schemas at the boundary, so the UI never
@@ -124,7 +124,7 @@ Each milestone is one pull request with tests and screenshots (desktop and `@pho
      categories, tags, trackers, areas), header (speeds, "Hinzufügen"), light/dark/system.
    - Torrent table as in the mockup: selection, sorting, filter field, faceted filters, column menu,
      virtualised rows, footer; row actions menu and the full context menu (see `features.md`).
-   - Details sheet with the four tabs (Übersicht with chart, Dateien with priorities, Peers,
+   - Details with the four tabs (Übersicht with chart, Dateien with priorities, Peers,
      Tracker incl. web seeds).
    - "Torrent hinzufügen" dialog (links, files, drag & drop anywhere, category, path, start,
      sequential, "Weitere Optionen").

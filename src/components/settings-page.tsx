@@ -1,12 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { type Theme, useTheme } from "@/lib/theme";
-import { type Density, defaultColumns, preferencesStore, usePreferences } from "@/lib/ui-preferences";
+import { type Density, defaultColumns, preferencesStore, toggleColumn, usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { getLocale, locales, setLocale } from "@/paraglide/runtime.js";
@@ -169,12 +170,6 @@ function UiSection() {
   const prefs = usePreferences();
   const locale = getLocale();
 
-  const toggleColumn = (id: string, on: boolean) =>
-    preferencesStore.set((p) => ({
-      ...p,
-      columns: on ? [...new Set([...p.columns, id])] : p.columns.filter((c) => c !== id),
-    }));
-
   return (
     <form className="flex max-w-[640px] flex-[999_1_420px] flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
       <div className="flex flex-col gap-1">
@@ -221,6 +216,8 @@ function UiSection() {
         </RadioGroup>
       </fieldset>
 
+      <BrowserOptions />
+
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 font-medium text-sm">{m.columns()}</legend>
         <p className="mb-2 text-muted-foreground text-sm">{m.columns_hint()}</p>
@@ -243,6 +240,48 @@ function UiSection() {
         </button>
       </fieldset>
     </form>
+  );
+}
+
+/** What Schwarm does outside of its page: the title of the tab and notifications. */
+function BrowserOptions() {
+  const prefs = usePreferences();
+  const id = useId();
+  const supported = "Notification" in window && window.isSecureContext;
+  const [permission, setPermission] = useState(supported ? Notification.permission : "default");
+  const setNotify = async (on: boolean) => {
+    preferencesStore.set((p) => ({ ...p, notifyFinished: on }));
+    if (on && supported) setPermission(await Notification.requestPermission());
+  };
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 font-medium text-sm">{m.browser_title()}</legend>
+      <div className="flex items-center gap-3">
+        <Switch
+          id={`${id}-title`}
+          checked={prefs.titleSpeed}
+          onCheckedChange={(v) => preferencesStore.set((p) => ({ ...p, titleSpeed: v }))}
+        />
+        <Label htmlFor={`${id}-title`} className="font-normal">
+          {m.browser_speed_title()}
+        </Label>
+      </div>
+      <div className="flex items-start gap-3">
+        <Switch id={`${id}-notify`} checked={prefs.notifyFinished} onCheckedChange={setNotify} />
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${id}-notify`} className="font-normal">
+            {m.browser_notify()}
+          </Label>
+          <span className="text-muted-foreground text-sm">
+            {!supported
+              ? m.browser_notify_insecure()
+              : prefs.notifyFinished && permission === "denied"
+                ? m.browser_notify_denied()
+                : m.browser_notify_hint()}
+          </span>
+        </div>
+      </div>
+    </fieldset>
   );
 }
 

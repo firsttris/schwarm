@@ -157,6 +157,24 @@ function simple(
   };
 }
 
+const NAME_WIDTH = 240;
+
+/** The least width the table needs; the name gets what is left. */
+export function tableWidth(columns: ColumnDef<Torrent>[]): number {
+  return columns.reduce((sum, c) => sum + (c.meta?.width ?? NAME_WIDTH), 0);
+}
+
+/** Next to the open details the list leaves out columns from the right until it fits. */
+export function fitColumns(columns: ColumnDef<Torrent>[], visible: string[], width: number): Set<string> {
+  const shown = columns.filter((c) => c.enableHiding === false || visible.includes(c.id ?? ""));
+  while (width > 0 && tableWidth(shown) > width) {
+    const last = shown.findLastIndex((c) => c.enableHiding !== false);
+    if (last < 0) break;
+    shown.splice(last, 1);
+  }
+  return new Set(shown.map((c) => c.id as string));
+}
+
 export function torrentColumns(opts: {
   onOpen: (hash: string) => void;
   actions: (t: Torrent) => React.ReactNode;

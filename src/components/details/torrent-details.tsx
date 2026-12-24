@@ -7,14 +7,15 @@ import {
   FolderIcon,
   FolderInputIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useMaindata } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatBytes, formatDate, formatEta, formatPercent, formatSpeed, percentValue } from "@/lib/format";
@@ -120,9 +121,9 @@ function DetailTabs({ t, tab, onTab }: { t: Torrent; tab: DetailTab; onTab: (tab
 }
 
 /**
- * The details of one torrent: a sheet from the right on the desktop, a full screen on
- * the phone (docs/mockup/Details.dc.html, PhoneDetail.dc.html). Open while `?torrent=`
- * is set; the detail queries poll only then.
+ * The details of one torrent: a panel next to the list on the desktop, so other torrents can be
+ * picked while it is open, a full screen on the phone (docs/mockup/Details.dc.html,
+ * PhoneDetail.dc.html). Open while `?torrent=` is set; the detail queries poll only then.
  */
 export function TorrentDetails({ hash }: { hash: string | undefined }) {
   const { data } = useMaindata();
@@ -132,6 +133,21 @@ export function TorrentDetails({ hash }: { hash: string | undefined }) {
   const t = hash ? data?.torrents[hash] : undefined;
   const tab = search.tab ?? "overview";
   const close = () => navigate({ search: (prev) => ({ ...prev, torrent: undefined, tab: undefined }) });
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  // Escape closes the panel wherever the focus is, but first what is open above it
+  useEffect(() => {
+    if (!hash) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if ((event.target as HTMLElement).closest?.("input, textarea")) return;
+      if (document.querySelector("[role=dialog][data-state=open], [role=alertdialog], [role=menu]")) return;
+      closeRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hash]);
   const onTab = (next: DetailTab) =>
     navigate({ search: (prev) => ({ ...prev, tab: next === "overview" ? undefined : next }), replace: true });
 
@@ -191,42 +207,46 @@ export function TorrentDetails({ hash }: { hash: string | undefined }) {
     );
   }
 
+  if (!hash) return null;
   return (
-    <Sheet open={!!hash} onOpenChange={(open) => !open && close()}>
-      <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-[480px]" data-testid="details-sheet">
-        {t ? (
-          <>
-            <SheetHeader className="gap-1.5 pr-12 pb-0">
-              <SheetTitle className="break-all">{t.name}</SheetTitle>
-              <SheetDescription>{subtitle(t)}</SheetDescription>
-            </SheetHeader>
-            <div className="flex flex-col gap-4 p-4">
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <StatusBadge t={t} />
-                  {t.progress < 1 && formatEta(t.eta) !== "–" && (
-                    <span className="text-muted-foreground tabular-nums">{m.eta_left({ eta: formatEta(t.eta) })}</span>
-                  )}
-                </div>
-                <Progress value={percentValue(t.progress)} className="h-1.5" aria-label={m.col_progress()} />
-                <div className="flex justify-between text-[13px] tabular-nums">
-                  <span className="text-muted-foreground">
-                    {m.size_of({ done: formatBytes(t.completed), total: formatBytes(t.size) })}
-                  </span>
-                  <span className="font-medium">{formatPercent(t.progress)}</span>
-                </div>
+    <aside
+      // Beside the list on wide screens, above its right side on narrow ones; the list stays usable
+      className="fixed inset-y-2 right-2 z-20 w-[440px] shrink-0 overflow-y-auto rounded-r-xl border-l bg-background shadow-lg xl:sticky xl:inset-y-auto xl:top-[52px] xl:right-auto xl:z-0 xl:h-[calc(100svh-68px)] xl:shadow-none"
+      aria-label={t?.name ?? m.details()}
+      data-testid="details-sheet"
+    >
+      <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3" aria-label={m.close()} onClick={close}>
+        <XIcon />
+      </Button>
+      {t ? (
+        <>
+          <header className="flex flex-col gap-1.5 p-4 pr-12 pb-0">
+            <h2 className="break-all font-semibold">{t.name}</h2>
+            <p className="text-muted-foreground text-sm">{subtitle(t)}</p>
+          </header>
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <StatusBadge t={t} />
+                {t.progress < 1 && formatEta(t.eta) !== "–" && (
+                  <span className="text-muted-foreground tabular-nums">{m.eta_left({ eta: formatEta(t.eta) })}</span>
+                )}
               </div>
-              <DetailActions t={t} />
-              <DetailTabs t={t} tab={tab} onTab={onTab} />
+              <Progress value={percentValue(t.progress)} className="h-1.5" aria-label={m.col_progress()} />
+              <div className="flex justify-between text-[13px] tabular-nums">
+                <span className="text-muted-foreground">
+                  {m.size_of({ done: formatBytes(t.completed), total: formatBytes(t.size) })}
+                </span>
+                <span className="font-medium">{formatPercent(t.progress)}</span>
+              </div>
             </div>
-          </>
-        ) : (
-          <SheetHeader>
-            <SheetTitle>{m.details()}</SheetTitle>
-            <SheetDescription>{m.torrent_gone()}</SheetDescription>
-          </SheetHeader>
-        )}
-      </SheetContent>
-    </Sheet>
+            <DetailActions t={t} />
+            <DetailTabs key={t.hash} t={t} tab={tab} onTab={onTab} />
+          </div>
+        </>
+      ) : (
+        <p className="p-4 pr-12 text-muted-foreground">{m.torrent_gone()}</p>
+      )}
+    </aside>
   );
 }

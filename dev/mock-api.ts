@@ -1325,6 +1325,14 @@ export function createMockApi(initial: MockOptions = {}) {
       reset(body);
       return json({ ok: true });
     }
+    // POST /__mock/finish {"hash":"…"}: the download of a torrent finishes
+    if (url.pathname === "/__mock/finish") {
+      const { hash } = (await req.json()) as { hash: string };
+      const t = find(hash);
+      if (!t) return text("Not Found", 404);
+      Object.assign(t, { progress: 1, completed: t.size, amount_left: 0, state: "stalledUP", completion_on: now() });
+      return json({ ok: true });
+    }
     if (url.pathname.startsWith("/api/v2/")) return handleApi(req, url, url.pathname.slice("/api/v2/".length));
     return undefined;
   }

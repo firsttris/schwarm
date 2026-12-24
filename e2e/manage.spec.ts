@@ -147,6 +147,8 @@ test("drags a torrent up in the queue while sorted by queue", async ({ page }) =
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Nach Warteschlange sortieren" }).click();
   const before = await serverTorrent(page, "enwiki");
+  const requests: string[] = [];
+  page.on("request", (r) => /Prio$/.test(r.url()) && requests.push(r.url()));
   await row(page, "enwiki").dragTo(row(page, "ubuntu"));
   await expect.poll(async () => (await serverTorrent(page, "enwiki")).priority).toBe(1);
   expect(before.priority).toBeGreaterThan(1);
@@ -156,4 +158,27 @@ test("drags a torrent up in the queue while sorted by queue", async ({ page }) =
     .map((t) => String(t.name).slice(0, 6));
   expect(order[0]).toBe("enwiki");
   expect(order[1]).toBe("ubuntu");
+  // one request, however far it went
+  expect(requests).toHaveLength(1);
+});
+
+test("creates a category and a tag from the context menu", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "Fedora").click({ button: "right", delay: 50 });
+  await page.getByRole("menuitem", { name: "Kategorie", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Neue Kategorie …" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Systeme");
+  await dialog.getByLabel("Name").press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("[data-sidebar=sidebar]").getByRole("link", { name: /Systeme/ })).toBeVisible();
+  expect((await serverTorrent(page, "Fedora")).category).toBe("Systeme");
+
+  await row(page, "Fedora").click({ button: "right", delay: 50 });
+  await page.getByRole("menuitem", { name: "Tags", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Neuer Tag …" }).click();
+  await dialog.getByLabel("Name").fill("neu, wichtig");
+  await dialog.getByLabel("Name").press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await serverTorrent(page, "Fedora")).tags).toContain("wichtig");
 });
