@@ -229,10 +229,13 @@ export const api = {
     post("torrents/editTracker", { hash, url, origUrl: url, newUrl }),
   /**
    * Several hashes are joined with "|" (since 5.2). From 5.1 on the URLs are decoded once more on
-   * arrival, 5.0 takes them as they are (removeTrackersAction): only what needs it is escaped.
+   * arrival, 5.0 takes them as they are (removeTrackersAction): `decoded` says which it is.
    */
-  removeTrackers: (hash: string, urls: string[]) =>
-    post("torrents/removeTrackers", { hash, urls: urls.map((u) => u.replace(/[%|]/g, encodeURIComponent)).join("|") }),
+  removeTrackers: (hash: string, urls: string[], decoded: boolean) =>
+    post("torrents/removeTrackers", {
+      hash,
+      urls: urls.map((u) => (decoded ? u.replace(/[%|]/g, encodeURIComponent) : u)).join("|"),
+    }),
   addWebSeeds: (hash: string, urls: string[]) => post("torrents/addWebSeeds", { hash, urls: urls.join("|") }),
   editWebSeed: (hash: string, origUrl: string, newUrl: string) =>
     post("torrents/editWebSeed", { hash, origUrl, newUrl }),

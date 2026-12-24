@@ -80,8 +80,9 @@ function FilterMenuItems({
       onConfirm: () =>
         run(
           async () => {
-            if (has("trackersOfMany")) await api.removeTrackers(hashes.join("|"), urls);
-            else for (const hash of hashes) await api.removeTrackers(hash, urls);
+            const decoded = has("trackerUrlsDecoded");
+            if (has("trackersOfMany")) await api.removeTrackers(hashes.join("|"), urls, decoded);
+            else for (const hash of hashes) await api.removeTrackers(hash, urls, decoded);
           },
           { success: m.toast_tracker_removed({ host: host ?? "" }) },
         ),

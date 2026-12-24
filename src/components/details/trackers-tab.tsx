@@ -139,7 +139,9 @@ export function TrackersTab({ t }: { t: Torrent }) {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       variant="destructive"
-                      onSelect={() => run(() => api.removeTrackers(t.hash, [tr.url]), { invalidate: key })}
+                      onSelect={() =>
+                        run(() => api.removeTrackers(t.hash, [tr.url], has("trackerUrlsDecoded")), { invalidate: key })
+                      }
                     >
                       {m.remove()}
                     </DropdownMenuItem>

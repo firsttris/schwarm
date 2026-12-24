@@ -9,9 +9,10 @@ const since = {
   /** 5.1 */
   webSeeds: [2, 11, 4],
   cookies: [2, 11, 4],
+  trackerUrlsDecoded: [2, 11, 4],
   /** 5.2 */
-  trackersOfMany: [2, 11, 9],
   subcategoriesAlways: [2, 15, 0],
+  trackersOfMany: [2, 11, 9],
   metadata: [2, 11, 9],
   shareAction: [2, 12, 0],
   comment: [2, 12, 1],
@@ -25,8 +26,8 @@ const since = {
   downloadFile: [2, 16, 0],
   pauseSession: [2, 16, 2],
   categoryLimits: [2, 16, 2],
-} satisfies Record<string, [number, number, number]>;
   anySignInFolders: [2, 16, 2],
+} satisfies Record<string, [number, number, number]>;
 
 export type Feature = keyof typeof since;
 
