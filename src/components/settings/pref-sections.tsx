@@ -97,9 +97,11 @@ function CategoryPaths() {
               className="h-8 font-mono text-[13px]"
               onBlur={(e) => {
                 if (e.target.value !== c.savePath)
-                  void run(() => api.editCategory(c.name, { savePath: e.target.value }), {
-                    success: m.toast_category_saved(),
-                  });
+                  // before 5.3 qBittorrent resets the folder for unfinished files when it is not sent
+                  void run(
+                    () => api.editCategory(c.name, { savePath: e.target.value, downloadPath: c.download_path ?? null }),
+                    { success: m.toast_category_saved() },
+                  );
               }}
             />
           </div>

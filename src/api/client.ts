@@ -149,7 +149,7 @@ export interface AddTorrentOptions {
   filePriorities?: number[];
 }
 
-/** What a category can set; what is left out stays as it is. */
+/** What a category can set; what is left out stays as it is; before 5.3 not `downloadPath`. */
 export interface CategoryOptions {
   savePath: string;
   /** Where its unfinished downloads go: null as in the settings, false in the save path. */
