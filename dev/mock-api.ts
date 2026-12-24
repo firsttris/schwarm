@@ -55,6 +55,7 @@ const endpointSince: Record<string, string> = {
   "app/deleteAPIKey": "2.14.1",
   "rss/setFeedRefreshInterval": "2.15.1",
   "app/processInfo": "2.15.1",
+  "torrents/pieceAvailability": "2.15.1",
   "app/getFreeSpaceAtPath": "2.15.2",
   "torrents/downloadFile": "2.16.0",
   "transfer/pauseSession": "2.16.2",
@@ -793,6 +794,17 @@ export function createMockApi(initial: MockOptions = {}) {
       case "torrents/pieceStates": {
         const t = find(p.get("hash"));
         return t ? json(pieceStates(t)) : text("Not Found", 404);
+      }
+      case "torrents/pieceAvailability": {
+        const t = find(p.get("hash"));
+        // peers have more of the beginning, a few pieces are rare
+        return t
+          ? json(
+              pieceStates(t).map((_, i, all) =>
+                Math.max(0, Math.round(38 * (1 - (0.7 * i) / all.length)) - ((i * 7919) % 13)),
+              ),
+            )
+          : text("Not Found", 404);
       }
       case "torrents/export": {
         const t = find(p.get("hash"));

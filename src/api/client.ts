@@ -187,6 +187,8 @@ export const api = {
   files: (hash: string) => get("torrents/files", filesSchema, { hash }),
   trackers: (hash: string) => get("torrents/trackers", trackersSchema, { hash }),
   webseeds: (hash: string) => get("torrents/webseeds", webseedsSchema, { hash }),
+  /** How many peers have each piece. */
+  pieceAvailability: (hash: string) => get("torrents/pieceAvailability", pieceStatesSchema, { hash }),
   pieceStates: (hash: string) => get("torrents/pieceStates", pieceStatesSchema, { hash }),
 
   start: (list: string[]) => post("torrents/start", { hashes: hashes(list) }),
