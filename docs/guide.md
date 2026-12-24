@@ -31,7 +31,8 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 On the desktop the details open next to the list, so you can go through your torrents while they
 stay open.
 
-- **Overview**: speed chart of the last minutes, key figures, pieces bar, all other details folded.
+- **Overview**: speed chart of the last minutes, key figures, pieces bar, a bar of how
+  many peers have each piece while loading, all other details folded.
 - **Files**: file tree with priorities (skip, normal, high, maximum) and a filter; rename one file
   or many at once with search and replace, regular expressions and numbering, with a preview;
   download finished files straight into the browser.

@@ -19,6 +19,7 @@ const since = {
   clientData: [2, 13, 1],
   apiKey: [2, 14, 1],
   feedInterval: [2, 15, 1],
+  pieceAvailability: [2, 15, 1],
   processInfo: [2, 15, 1],
   /** 5.3 */
   freeSpace: [2, 15, 2],

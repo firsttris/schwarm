@@ -188,6 +188,15 @@ export function usePieceStates(hash: string | undefined, active = true) {
   });
 }
 
+export function usePieceAvailability(hash: string, active: boolean) {
+  return useQuery({
+    queryKey: ["pieceAvailability", hash],
+    queryFn: () => api.pieceAvailability(hash),
+    enabled: active,
+    refetchInterval: pollInterval(5000),
+  });
+}
+
 export function usePeers(hash: string | undefined, active = true) {
   const queryClient = useQueryClient();
   return useQuery({

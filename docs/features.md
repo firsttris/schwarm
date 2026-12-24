@@ -35,7 +35,8 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 |---|---|---|
 | Edit the comment (`torrents/setComment`) | Tab "Übersicht" → "Alle Angaben" | 8 |
 | General: ~30 fields (sizes, time active, wasted, connections, created by/on, hashes, comment …) | Tab "Übersicht": key figures, the rest collapsible | 1 |
-| Pieces bar and availability | Tab "Übersicht" below the progress | 1 |
+| Pieces bar | Tab "Übersicht" below the key figures | 1 |
+| Bar of how many peers have each piece (`torrents/pieceAvailability`, 5.2 or newer) | Below the pieces bar while a torrent loads | 8 |
 | Content: file tree, priority (do not download, normal, high, maximum), rename, filter | Tab "Dateien" | 1 |
 | Download a finished file (`torrents/downloadFile`, 5.3) | Tab "Dateien": download icon at finished files | 7 |
 | Peers: country, client, flags, progress, speed, relevance; add, ban, copy IP:port | Tab "Peers" | 1 |

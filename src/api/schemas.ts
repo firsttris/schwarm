@@ -319,7 +319,7 @@ export const torrentPeersResponseSchema = z.looseObject({
   peers_removed: z.optional(z.array(str)),
 });
 
-/** torrents/pieceStates: 0 not downloaded, 1 downloading, 2 downloaded. */
+/** torrents/pieceStates: 0 not downloaded, 1 downloading, 2 downloaded; pieceAvailability: number of peers. */
 export const pieceStatesSchema = z.array(num);
 
 /** torrents/fetchMetadata and torrents/parseMetadata (serializeTorrentInfo in torrentscontroller.cpp). */

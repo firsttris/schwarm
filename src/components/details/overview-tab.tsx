@@ -2,7 +2,14 @@ import { ChevronRightIcon, CopyIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import { speedHistory, useMaindata, usePieceStates, useProperties, useRunAction } from "@/api/queries";
+import {
+  speedHistory,
+  useMaindata,
+  usePieceAvailability,
+  usePieceStates,
+  useProperties,
+  useRunAction,
+} from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -18,8 +25,10 @@ import {
   formatSpeed,
   orDash,
 } from "@/lib/format";
+import { availabilityRange } from "@/lib/pieces";
+import { statusKind } from "@/lib/torrents";
 import { m } from "@/paraglide/messages.js";
-import { PiecesBar } from "../charts/pieces-bar";
+import { AvailabilityBar, PiecesBar } from "../charts/pieces-bar";
 import { SpeedChart } from "../charts/speed-chart";
 import { InputDialog, type InputDialogState } from "./input-dialog";
 
@@ -80,6 +89,11 @@ export function OverviewTab({ t: torrent }: { t: Torrent }) {
           creation_date: p.creation_date ?? -1,
         };
   const has = useFeatures();
+  // as in the stock WebUI (prop-general.js) only while pieces are missing and peers are asked
+  const wantsPieces =
+    t.progress < 1 && ["downloading", "stalled", "moving"].includes(statusKind(t.state)) && t.pieces_num > 0;
+  const { data: held } = usePieceAvailability(t.hash, wantsPieces && has("pieceAvailability"));
+  const heldRange = wantsPieces && held?.length ? availabilityRange(held) : undefined;
   const run = useRunAction();
   const [dialog, setDialog] = useState<InputDialogState | null>(null);
   const editComment = () =>
@@ -151,6 +165,15 @@ export function OverviewTab({ t: torrent }: { t: Torrent }) {
           <span>{m.n_of({ n: formatNumber(t.pieces_have), total: formatNumber(t.pieces_num) })}</span>
         </div>
         <PiecesBar states={pieces ?? []} label={m.pieces_label({ have: t.pieces_have, total: t.pieces_num })} />
+        {held && heldRange !== undefined && (
+          <>
+            <div className="mt-1 flex justify-between text-[13px] text-muted-foreground tabular-nums">
+              <span>{m.stat_held_by_others()}</span>
+              <span>{m.held_range({ range: heldRange })}</span>
+            </div>
+            <AvailabilityBar counts={held} label={m.held_label({ range: heldRange })} />
+          </>
+        )}
       </div>
 
       <Collapsible className="group/more flex flex-col gap-3">

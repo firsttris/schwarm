@@ -65,3 +65,27 @@ test("the list stays usable next to the open details", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
 });
+
+test("shows how many peers have the pieces while a torrent loads", async ({ page }) => {
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Sintel (2010) 4K Open Movie", exact: true }).click();
+  const panel = page.getByTestId("details-sheet");
+  const bar = panel.getByRole("img", { name: /^So viele Peers haben jedes Stückchen: \d+–\d+$/ });
+  await expect(bar).toBeVisible();
+  // something is drawn: the columns differ
+  await expect
+    .poll(() =>
+      bar.evaluate((el) => {
+        const c = el as HTMLCanvasElement;
+        const data = c.getContext("2d")!.getImageData(0, Math.floor(c.height / 2), c.width, 1).data;
+        return new Set(new Uint32Array(data.buffer)).size;
+      }),
+    )
+    .toBeGreaterThan(5);
+
+  // a finished torrent does not need it
+  await page.getByRole("button", { name: "Big Buck Bunny 60fps 4K", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Big Buck Bunny 60fps 4K" })).toBeVisible();
+  await expect(panel.getByRole("img", { name: /Stückchen geladen/ })).toBeVisible();
+  await expect(panel.getByText("Bei anderen vorhanden")).toHaveCount(0);
+});
