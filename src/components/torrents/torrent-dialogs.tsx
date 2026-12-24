@@ -58,7 +58,7 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
     } else if (dialog.kind === "category" && value.trim()) {
       const category = value.trim().replace(/^\/+|\/+$/g, "");
       await run(async () => {
-        if (!data?.categories[category]) await api.createCategory(category, "");
+        if (!data?.categories[category]) await api.createCategory(category, { savePath: "" });
         await api.setCategory(hashes, category);
       });
     } else if (dialog.kind === "tag") {

@@ -55,7 +55,7 @@ test("sorts by name and keeps columns from the view menu", async ({ page }) => {
   await page.getByRole("button", { name: "Nach Name sortieren" }).click();
   await expect(page.getByTestId("torrent-row").first()).toContainText("0 A.D.");
   await page.getByRole("button", { name: "Ansicht" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Größe" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Größe", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("columnheader", { name: "Größe" })).toBeVisible();
   await page.reload();

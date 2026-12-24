@@ -4,10 +4,14 @@ import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createQueryClient } from "./api/queries";
+import { takeLinkFromAddress } from "./lib/magnet-links";
 import { getLocale } from "./paraglide/runtime.js";
 import { routeTree } from "./routeTree.gen";
 
 const queryClient = createQueryClient();
+
+// A magnet link the browser opens with Schwarm
+takeLinkFromAddress();
 
 // Hash history: qBittorrent has no SPA fallback, so the path must stay "/" (docs/spec.md)
 const router = createRouter({

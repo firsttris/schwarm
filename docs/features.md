@@ -60,6 +60,9 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Search plugins: install (URL or path), update, enable, uninstall | Settings → "Suche & RSS" | 3 |
 | RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
 | RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
+| Category options: folder for unfinished downloads, share limits | "Weitere Optionen" when editing a category (`downloadPathEnabled`/`downloadPath`, `ratioLimit` … of `torrents/editCategory`) | 8 |
+| Start, stop, force start, remove all torrents of a category, tag or tracker; remove a tracker from all torrents | Context menu (phone: long press) of the entry in the sidebar | 8 |
+| Open magnet links with the WebUI | Settings → "Oberfläche" → "Einrichten"; same address as the stock WebUI (`#download=`) | 8 |
 | Create, edit, delete categories and tags, remove unused | Dialog "Kategorien und Tags" from the sidebar group buttons and the app menu; deleting asks first (as for feeds, RSS rules and search plugins) | 2 |
 | Global speed limits and alternative limits (turtle), schedule | Header (phone: the speeds below the title): speed button with a menu ("Langsamer Modus"), "Limits bearbeiten …" dialog with the schedule | 2 |
 | Connection status, external IP, DHT nodes, free disk space | Sidebar card; badge on the phone; a banner above every page while qBittorrent does not answer | 1 |

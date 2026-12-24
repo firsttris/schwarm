@@ -1,15 +1,20 @@
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ChevronRightIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { api } from "@/api/client";
+import { api, type CategoryOptions } from "@/api/client";
 import { useMaindata, useRunAction } from "@/api/queries";
+import { type Category, type ShareLimitAction, type ShareLimitsMode, USE_GLOBAL_LIMIT } from "@/api/schemas";
 import { PathInput } from "@/components/path-input";
+import { ShareLimitsFields } from "@/components/share-limits-fields";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { confirm } from "@/lib/confirm";
 import { manageStore } from "@/lib/manage";
+import { shareFormFrom, shareFormValid, shareLimitsFrom } from "@/lib/share-limits";
 import { categoryTree, countBy, matchesCategory, matchesTag } from "@/lib/torrents";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
@@ -19,21 +24,43 @@ type Editing = { kind: "edit"; name: string } | { kind: "new"; parent?: string }
 
 function CategoryForm({
   editing,
-  initialPath,
+  initial,
   onCancel,
   onSave,
 }: {
   editing: NonNullable<Editing>;
-  initialPath: string;
+  initial?: Category;
   onCancel: () => void;
-  onSave: (name: string, path: string) => void;
+  onSave: (name: string, options: CategoryOptions) => void;
 }) {
   const [name, setName] = useState(editing.kind === "edit" ? editing.name : editing.parent ? `${editing.parent}/` : "");
-  const [path, setPath] = useState(initialPath);
+  const [path, setPath] = useState(initial?.savePath ?? "");
+  const download = initial?.download_path ?? null;
+  const [incomplete, setIncomplete] = useState<"default" | "yes" | "no">(
+    download === null ? "default" : download === false ? "no" : "yes",
+  );
+  const [incompletePath, setIncompletePath] = useState(typeof download === "string" ? download : "");
+  const [share, setShare] = useState(() =>
+    shareFormFrom({
+      ratioLimit: initial?.ratio_limit ?? USE_GLOBAL_LIMIT,
+      seedingTimeLimit: initial?.seeding_time_limit ?? USE_GLOBAL_LIMIT,
+      inactiveSeedingTimeLimit: initial?.inactive_seeding_time_limit ?? USE_GLOBAL_LIMIT,
+      shareLimitAction: (initial?.share_limit_action ?? "Default") as ShareLimitAction,
+      shareLimitsMode: (initial?.share_limits_mode ?? "Default") as ShareLimitsMode,
+    }),
+  );
+  const [shareTouched, setShareTouched] = useState(false);
+  const special = download !== null || share.mode !== "global";
+  const [more, setMore] = useState(special);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const clean = name.trim().replace(/^\/+|\/+$/g, "");
-    if (clean) onSave(clean, path.trim());
+    if (!clean || !shareFormValid(share)) return;
+    onSave(clean, {
+      savePath: path.trim(),
+      downloadPath: incomplete === "default" ? null : incomplete === "yes" ? incompletePath.trim() || true : false,
+      shareLimits: shareTouched ? shareLimitsFrom(share) : undefined,
+    });
   };
   return (
     <form onSubmit={submit} className="flex flex-col gap-2.5 border-b bg-muted p-3 last:border-b-0">
@@ -66,11 +93,62 @@ function CategoryForm({
           />
         </div>
       </div>
+      <Collapsible open={more} onOpenChange={setMore} className="flex flex-col gap-3">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="-ml-2 self-start text-muted-foreground">
+            <ChevronRightIcon className={cn("transition-transform", more && "rotate-90")} /> {m.add_more_options()}
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.4fr]">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="category-incomplete" className="text-[13px]">
+                {m.category_incomplete()}
+              </Label>
+              <Select value={incomplete} onValueChange={(v) => setIncomplete(v as typeof incomplete)}>
+                <SelectTrigger id="category-incomplete" className="w-full bg-background">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">{m.category_incomplete_default()}</SelectItem>
+                  <SelectItem value="yes">{m.category_incomplete_yes()}</SelectItem>
+                  <SelectItem value="no">{m.category_incomplete_no()}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {incomplete === "yes" && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="category-incomplete-path" className="text-[13px]">
+                  {m.category_incomplete_path()}
+                </Label>
+                <PathInput
+                  id="category-incomplete-path"
+                  value={incompletePath}
+                  onChange={(e) => setIncompletePath(e.target.value)}
+                  placeholder={m.category_incomplete_path_placeholder()}
+                  className="bg-background font-mono text-[13px]"
+                />
+              </div>
+            )}
+          </div>
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 font-medium text-[13px]">{m.category_share_title()}</legend>
+            <ShareLimitsFields
+              form={share}
+              mode={share.mode}
+              onChange={(next) => {
+                setShare(next);
+                setShareTouched(true);
+              }}
+            />
+          </fieldset>
+        </CollapsibleContent>
+      </Collapsible>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" className="bg-background" onClick={onCancel}>
           {m.cancel()}
         </Button>
-        <Button type="submit" size="sm">
+        <Button type="submit" size="sm" disabled={!shareFormValid(share)}>
           {m.save()}
         </Button>
       </div>
@@ -93,10 +171,10 @@ export function CategoriesDialog() {
 
   useEffect(() => {
     if (!state.open) return;
-    setEditing(null);
+    setEditing(state.edit ? { kind: "edit", name: state.edit } : null);
     setSelected(null);
     setNewTag("");
-  }, [state.open]);
+  }, [state.open, state.edit]);
 
   const torrents = Object.values(data?.torrents ?? {});
   const categories = categoryTree(Object.keys(data?.categories ?? {}));
@@ -109,10 +187,10 @@ export function CategoriesDialog() {
   const unusedTags = tags.filter((t) => tagUsage(t) === 0);
   const close = () => manageStore.set((s) => ({ ...s, open: false }));
 
-  const saveCategory = async (name: string, path: string) => {
+  const saveCategory = async (name: string, options: CategoryOptions) => {
     const existing = editing?.kind === "edit";
     setEditing(null);
-    await run(() => (existing ? api.editCategory(name, path) : api.createCategory(name, path)), {
+    await run(() => (existing ? api.editCategory(name, options) : api.createCategory(name, options)), {
       success: existing ? m.toast_category_saved() : m.toast_category_created({ name }),
     });
   };
@@ -185,7 +263,7 @@ export function CategoriesDialog() {
                   <CategoryForm
                     key={c.name}
                     editing={editing}
-                    initialPath={cat?.savePath ?? ""}
+                    initial={cat}
                     onCancel={() => setEditing(null)}
                     onSave={saveCategory}
                   />
@@ -232,7 +310,7 @@ export function CategoriesDialog() {
               );
             })}
             {editing?.kind === "new" && (
-              <CategoryForm editing={editing} initialPath="" onCancel={() => setEditing(null)} onSave={saveCategory} />
+              <CategoryForm editing={editing} onCancel={() => setEditing(null)} onSave={saveCategory} />
             )}
           </div>
         ) : (

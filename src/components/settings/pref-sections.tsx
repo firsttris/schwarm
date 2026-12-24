@@ -94,7 +94,9 @@ function CategoryPaths() {
               className="h-8 font-mono text-[13px]"
               onBlur={(e) => {
                 if (e.target.value !== c.savePath)
-                  void run(() => api.editCategory(c.name, e.target.value), { success: m.toast_category_saved() });
+                  void run(() => api.editCategory(c.name, { savePath: e.target.value }), {
+                    success: m.toast_category_saved(),
+                  });
               }}
             />
           </div>

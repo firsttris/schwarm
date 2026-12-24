@@ -6,11 +6,13 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 
 ## Torrent list
 
-- **Data table**: selection, sorting, 25 columns to choose from in "View"; one scrolling list, also
+- **Data table**: selection, sorting, 38 columns to choose from in "View"; one scrolling list, also
   with thousands of torrents. The sorting is remembered.
 - **Filters**: status, categories (with subcategories), tags and trackers in the sidebar; a filter
   field that searches the name, the save path or the info hash, also with a regular expression;
-  status and category filter buttons.
+  status and category filter buttons. Right-click a category, tag or tracker in the sidebar to start,
+  stop or remove all its torrents, to edit the category (folders and how long to share) or to
+  remove a tracker everywhere.
 - **Actions** in the context menu, the row menu and the toolbar: start, stop, force start, category,
   tags, set location, rename, queue, automatic management, sequential download, first and last
   pieces first, super seeding, recheck, reannounce, copy (name, hashes, magnet link, path),
@@ -42,6 +44,8 @@ stay open.
 - **Magnet links, URLs and .torrent files**, several at once, or drop them anywhere on the page.
 - **See what you add**: size and file list once qBittorrent has the metadata, and choose which
   files to load before the download starts; save a magnet link as a .torrent file.
+- **Magnet links straight from the browser**: "Set up" under "In the browser" in the interface
+  settings makes the browser open them with Schwarm (needs HTTPS).
 - **Folders on the server as suggestions** in every path field, and the free space where it goes.
 - **Category and folder** right away; tags, name, incomplete folder, management, content layout,
   stop condition, queue position, hash check skip and limits under "More options".
@@ -49,7 +53,7 @@ stay open.
 ## Organising and speed
 
 - **Categories and tags** in one dialog: create, set the folder, subcategories, delete, remove the
-  unused ones.
+  unused ones; a category can have its own folder for unfinished files and its own sharing limits.
 - **Speed menu** in the header: slow mode (alternative limits) with one click, normal and slow
   limits, and a schedule for the slow mode.
 - **Start all, stop all, pause everything** from the menu behind the app name.

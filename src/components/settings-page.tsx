@@ -1,11 +1,15 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import { MagnetIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { canOpenMagnets, registerMagnetLinks } from "@/lib/magnet-links";
 import { type Theme, useTheme } from "@/lib/theme";
 import { type Density, defaultColumns, preferencesStore, toggleColumn, usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
@@ -52,6 +56,19 @@ const optionalColumns: [string, () => string][] = [
   ["dl_limit", m.col_dl_limit],
   ["up_limit", m.col_up_limit],
   ["last_activity", m.col_last_activity],
+  ["total_size", m.col_total_size],
+  ["amount_left", m.col_amount_left],
+  ["downloaded_session", m.col_downloaded_session],
+  ["uploaded_session", m.col_uploaded_session],
+  ["popularity", m.col_popularity],
+  ["max_ratio", m.col_max_ratio],
+  ["seen_complete", m.col_seen_complete],
+  ["reannounce", m.col_reannounce],
+  ["private", m.col_private],
+  ["creation_date", m.col_creation_date],
+  ["download_path", m.col_download_path],
+  ["infohash_v1", m.col_infohash_v1],
+  ["infohash_v2", m.col_infohash_v2],
 ];
 
 function Choice({ value, label, hint }: { value: string; label: string; hint?: string }) {
@@ -280,6 +297,24 @@ function BrowserOptions() {
                 : m.browser_notify_hint()}
           </span>
         </div>
+      </div>
+      <div className="flex flex-col items-start gap-2">
+        <span className="text-sm">{m.browser_magnet()}</span>
+        <span className="text-muted-foreground text-sm">
+          {canOpenMagnets() ? m.browser_magnet_hint() : m.browser_magnet_insecure()}
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!canOpenMagnets()}
+          onClick={() => {
+            registerMagnetLinks();
+            toast.info(m.toast_magnet());
+          }}
+        >
+          <MagnetIcon /> {m.browser_magnet_button()}
+        </Button>
       </div>
     </fieldset>
   );

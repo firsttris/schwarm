@@ -146,6 +146,24 @@ export interface AddTorrentOptions {
   filePriorities?: number[];
 }
 
+/** What a category can set; what is left out stays as it is. */
+export interface CategoryOptions {
+  savePath: string;
+  /** Where its unfinished downloads go: null as in the settings, false in the save path. */
+  downloadPath?: string | boolean | null;
+  shareLimits?: ShareLimits;
+}
+
+/** createCategoryAction and editCategoryAction in torrentscontroller.cpp. */
+function categoryParams({ savePath, downloadPath, shareLimits }: CategoryOptions): Params {
+  const params: Params = { savePath, ...shareLimits };
+  if (downloadPath !== undefined) {
+    params.downloadPathEnabled = downloadPath === null ? "" : downloadPath !== false;
+    if (typeof downloadPath === "string") params.downloadPath = downloadPath;
+  }
+  return params;
+}
+
 export const api = {
   // auth (src/webui/api/authcontroller.cpp): 200 on success, 401 on wrong credentials
   login: (username: string, password: string) => post("auth/login", { username, password }),
@@ -202,7 +220,9 @@ export const api = {
 
   addTrackers: (hash: string, urls: string[]) => post("torrents/addTrackers", { hash, urls: urls.join("\n") }),
   editTracker: (hash: string, url: string, newUrl: string) => post("torrents/editTracker", { hash, url, newUrl }),
-  removeTrackers: (hash: string, urls: string[]) => post("torrents/removeTrackers", { hash, urls: urls.join("|") }),
+  /** `hash` "*" is every torrent; the URLs are decoded once more on arrival (removeTrackersAction). */
+  removeTrackers: (hash: string, urls: string[]) =>
+    post("torrents/removeTrackers", { hash, urls: urls.map(encodeURIComponent).join("|") }),
   addWebSeeds: (hash: string, urls: string[]) => post("torrents/addWebSeeds", { hash, urls: urls.join("|") }),
   editWebSeed: (hash: string, origUrl: string, newUrl: string) =>
     post("torrents/editWebSeed", { hash, origUrl, newUrl }),
@@ -217,8 +237,10 @@ export const api = {
   setShareLimits: (list: string[], limits: ShareLimits) =>
     post("torrents/setShareLimits", { hashes: hashes(list), ...limits }),
 
-  createCategory: (category: string, savePath: string) => post("torrents/createCategory", { category, savePath }),
-  editCategory: (category: string, savePath: string) => post("torrents/editCategory", { category, savePath }),
+  createCategory: (category: string, options: CategoryOptions) =>
+    post("torrents/createCategory", { category, ...categoryParams(options) }),
+  editCategory: (category: string, options: CategoryOptions) =>
+    post("torrents/editCategory", { category, ...categoryParams(options) }),
   /** Several categories are joined with a line break (removeCategoriesAction). */
   removeCategories: (categories: string[]) => post("torrents/removeCategories", { categories: categories.join("\n") }),
   createTags: (tags: string[]) => post("torrents/createTags", { tags: tags.join(",") }),

@@ -64,7 +64,7 @@ In short per area; the details are on the linked page of the [documentation](htt
 
 | Area | What Schwarm does |
 |---|---|
-| 📋 [Torrent list](https://firsttris.github.io/schwarm/guide.html#torrent-list) | Data table with 25 columns to choose from; filters for status, categories, tags and trackers, a filter field for name, path or hash (also as a regular expression); every action in the context menu, row menu and toolbar; queue by drag and drop; quick search with `/`; keyboard shortcuts; a notification when a download has finished |
+| 📋 [Torrent list](https://firsttris.github.io/schwarm/guide.html#torrent-list) | Data table with 38 columns to choose from; filters for status, categories, tags and trackers, a filter field for name, path or hash (also as a regular expression); every action in the context menu, row menu and toolbar; queue by drag and drop; quick search with `/`; keyboard shortcuts; a notification when a download has finished |
 | 🔎 [Details](https://firsttris.github.io/schwarm/guide.html#details) | Speed chart, key figures and pieces bar; file tree with priorities, renaming many files at once with a preview, downloading finished files into the browser; peers and trackers |
 | ➕ [Adding torrents](https://firsttris.github.io/schwarm/guide.html#adding-torrents) | Magnet links, URLs and .torrent files, several at once or dropped anywhere; size and file list before the download starts; folders on the server as suggestions with their free space |
 | ⚙️ [Organising and speed](https://firsttris.github.io/schwarm/guide.html#organising-and-speed) | Categories and tags in one dialog; slow mode with one click, limits and a schedule; start all, stop all |

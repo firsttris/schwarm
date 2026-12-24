@@ -427,7 +427,13 @@ export function makeFixtures(): MockTorrent[] {
   return list;
 }
 
-export const fixtureCategories: Record<string, { name: string; savePath: string }> = {
+export interface MockCategory {
+  name: string;
+  savePath: string;
+  [option: string]: unknown;
+}
+
+export const fixtureCategories: Record<string, MockCategory> = {
   Filme: { name: "Filme", savePath: "/downloads/filme" },
   Linux: { name: "Linux", savePath: "/downloads/linux" },
   Spiele: { name: "Spiele", savePath: "/downloads/spiele" },

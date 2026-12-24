@@ -62,9 +62,9 @@ test("settings keep density and columns in the browser", async ({ page }) => {
   await page.getByRole("link", { name: "Oberfläche" }).click();
   await expect(page.getByRole("heading", { name: "Oberfläche" })).toBeVisible();
   await page.getByLabel("Kompakt").check();
-  await page.getByLabel("Ratio").uncheck();
+  await page.getByLabel("Ratio", { exact: true }).uncheck();
   await page.locator("[data-sidebar=sidebar]").getByRole("link", { name: "Alle" }).click();
-  await expect(page.getByRole("columnheader", { name: "Ratio" })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Ratio", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("torrent-row").first()).toHaveCSS("height", "40px");
 });
 

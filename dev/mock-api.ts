@@ -1,6 +1,6 @@
 import { categorySavePath } from "../src/lib/categories";
 import { matchRule } from "../src/lib/rss-match";
-import { fixtureCategories, fixtureTags, type MockTorrent, makeFixtures, units } from "./fixtures";
+import { fixtureCategories, fixtureTags, type MockCategory, type MockTorrent, makeFixtures, units } from "./fixtures";
 import { makePreferences } from "./preferences-fixture";
 import { type MockFeed, type MockFolder, makeRssRules, makeRssTree } from "./rss-fixtures";
 import { type MockPlugin, type MockResult, makePlugins, searchCorpus } from "./search-fixtures";
@@ -44,7 +44,7 @@ const SID = "mock-session";
 export function createMockApi(initial: MockOptions = {}) {
   let options: Required<MockOptions>;
   let torrents: MockTorrent[];
-  let categories: Record<string, { name: string; savePath: string }>;
+  let categories: Record<string, MockCategory>;
   let tags: string[];
   let snapshots: Map<number, Json>;
   let lastRid: number;
@@ -135,6 +135,25 @@ export function createMockApi(initial: MockOptions = {}) {
     }
     let k = 0;
     torrents = torrents.map((t) => (t.progress < 1 ? next[k++]! : t));
+  }
+
+  /** The options of torrents/createCategory and editCategory, as maindata sends them back. */
+  function categoryOptions(p: URLSearchParams): Json {
+    const out: Json = {};
+    const set = (param: string, key: string, value: (v: string) => unknown) => {
+      const v = p.get(param);
+      if (v !== null) out[key] = value(v);
+    };
+    set("savePath", "savePath", String);
+    set("downloadPathEnabled", "download_path", (v) =>
+      v === "" ? null : v === "true" ? (p.get("downloadPath") ?? "") : false,
+    );
+    set("ratioLimit", "ratio_limit", Number);
+    set("seedingTimeLimit", "seeding_time_limit", Number);
+    set("inactiveSeedingTimeLimit", "inactive_seeding_time_limit", Number);
+    set("shareLimitAction", "share_limit_action", String);
+    set("shareLimitsMode", "share_limits_mode", String);
+    return out;
   }
 
   function wanted(t: MockTorrent): number {
@@ -826,14 +845,14 @@ export function createMockApi(initial: MockOptions = {}) {
       case "torrents/createCategory": {
         const name = p.get("category") ?? "";
         if (!name || categories[name]) return text("Conflict", 409);
-        categories[name] = { name, savePath: p.get("savePath") ?? "" };
+        categories[name] = { name, savePath: "", ...categoryOptions(p) };
         return ok();
       }
       case "torrents/editCategory": {
         const name = p.get("category") ?? "";
         const category = categories[name];
         if (!category) return text("Conflict", 409);
-        category.savePath = p.get("savePath") ?? category.savePath;
+        Object.assign(category, categoryOptions(p));
         return ok();
       }
       case "torrents/removeCategories":
@@ -1196,9 +1215,9 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "torrents/removeTrackers": {
-        const t = find(p.get("hash"));
-        const rm = (p.get("urls") ?? "").split("|");
-        if (t) t.trackers = t.trackers.filter((x) => !rm.includes(x.url));
+        const rm = (p.get("urls") ?? "").split("|").map(decodeURIComponent);
+        const all = p.get("hash") === "*" ? torrents : [find(p.get("hash"))];
+        for (const t of all) if (t) t.trackers = t.trackers.filter((x) => !rm.includes(x.url));
         return ok();
       }
       case "torrents/addWebSeeds": {
