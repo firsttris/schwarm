@@ -57,6 +57,9 @@ export function createQueryClient() {
       queries: {
         retry: (count, error) => !isAuthError(error) && count < 2,
         refetchOnWindowFocus: false,
+        // Ask on even when the browser thinks it is offline: the failure is what shows the lost
+        // connection, and a qBittorrent on this computer needs no network
+        networkMode: "always",
       },
     },
   });
