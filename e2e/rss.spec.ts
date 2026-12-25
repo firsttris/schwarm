@@ -424,3 +424,19 @@ test("a rule with a folder of its own turns off the automatic folder", async ({ 
   await expect.poll(async () => (await params()).save_path).toBe("/data/tv");
   expect((await params()).use_auto_tmm).toBe(false);
 });
+
+test("a feed that could not be renamed stays selected", async ({ page }) => {
+  await page.goto("./#/rss");
+  const list = page.getByTestId("feed-list");
+  const feed = list.locator("button[title]").first();
+  const name = (await feed.locator("span.truncate").textContent())!;
+  await feed.click();
+  await expect(page.getByTestId("article-list").getByRole("button").first()).toBeVisible();
+  await page.route("**/rss/moveItem", (r) => r.fulfill({ status: 409, body: "taken" }));
+  await list.getByRole("button", { name: `Aktionen für ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Umbenennen" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Anders");
+  await page.getByRole("dialog").getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("taken")).toBeVisible();
+  await expect(page.getByTestId("article-list").getByRole("button").first()).toBeVisible();
+});

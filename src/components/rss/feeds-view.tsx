@@ -190,11 +190,12 @@ export function FeedsView() {
       label: m.name(),
       initial: current,
       submit: m.save(),
-      onSubmit: (name) => {
+      onSubmit: async (name) => {
         const parent = path.split(RSS_SEPARATOR).slice(0, -1).join(RSS_SEPARATOR);
         const dest = parent ? `${parent}${RSS_SEPARATOR}${name}` : name;
-        if (inside(selectedFeed, path)) setSelectedFeed(dest + selectedFeed.slice(path.length));
-        void run(() => api.rssMoveItem(path, dest), { invalidate: key });
+        const done = await run(() => api.rssMoveItem(path, dest), { invalidate: key });
+        // refused, e.g. because the name is taken: the selection stays
+        if (done !== undefined) setSelectedFeed((now) => (inside(now, path) ? dest + now.slice(path.length) : now));
       },
     });
 

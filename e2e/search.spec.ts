@@ -177,3 +177,31 @@ for (const phone of [false, true]) {
     expect(await links.count()).toBeLessThan(60);
   });
 }
+
+test("a torrent found twice is shown twice, also after scrolling", async ({ page }) => {
+  await page.route("**/search/results*", (r) => {
+    const results = Array.from({ length: 400 }, (_, i) => ({
+      descrLink: "",
+      engineName: "Source",
+      fileName: `Result ${i}`,
+      fileSize: 1000,
+      fileUrl: `https://example.org/${Math.floor(i / 2)}.torrent`,
+      nbLeechers: 0,
+      nbSeeders: 1000 - i,
+      pubDate: 0,
+      siteUrl: "",
+    }));
+    return r.fulfill({ json: { status: "Stopped", total: results.length, results } });
+  });
+  await page.goto("./#/search");
+  await page.getByLabel("Suchbegriff").fill("x");
+  await page.getByRole("button", { name: "Suchen", exact: true }).click();
+  const rows = page.getByTestId("search-results").locator("tbody tr[data-index]");
+  await expect(rows.first()).toContainText("Result 0");
+  for (let y = 0; y < 6000; y += 400) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(50);
+  }
+  const shown = await rows.evaluateAll((list) => list.map((row) => Number((row as HTMLElement).dataset.index)));
+  expect(shown).toEqual(shown.map((_, i) => shown[0]! + i));
+});
