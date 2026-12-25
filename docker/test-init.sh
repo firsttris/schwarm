@@ -94,6 +94,23 @@ run
 check "an interrupted start is made good" same "${CONF}" "${WORK}/want"
 check "and leaves no files behind" clean
 
+# The same, but the next start has SCHWARM_WEBUI=false
+settings > "${CONF}.schwarm-backup"
+head -c 100 "${CONF}.schwarm-backup" > "${CONF}"
+settings > "${WORK}/want"
+SCHWARM_WEBUI=false run
+check "an interrupted start is made good with SCHWARM_WEBUI=false too" same "${CONF}" "${WORK}/want"
+
+# A backup is still there, but the config was put right and changed since
+settings > "${CONF}.schwarm-backup"
+{ settings; echo 'Some\Newer=setting'; } > "${CONF}"
+run
+{ settings; printf '%s\n' 'Some\Newer=setting' '' '[WebUI]'; expected; } > "${WORK}/want"
+check "an old backup does not replace newer settings" same "${CONF}" "${WORK}/want"
+settings > "${WORK}/want"
+check "and is kept" same "$(find "${WORK}/config" -name '*.schwarm-backup-*')" "${WORK}/want"
+rm -f "${WORK}/config/"*.schwarm-backup*
+
 # Writing into the file itself fails half way (no rename: mv does nothing; cat breaks off once)
 printf '#!/bin/sh\ncase "$3" in *.conf) exit 1;; esac\nexec /bin/mv "$@"\n' > "${WORK}/bin/mv"
 printf '#!/bin/sh\ncase "$1" in *.schwarm) head -c 50 "$1"; exit 1;; esac\nexec /bin/cat "$@"\n' > "${WORK}/bin/cat"
