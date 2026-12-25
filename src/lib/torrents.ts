@@ -169,8 +169,9 @@ export interface TextFilter {
 }
 
 /**
- * The text filter of the stock WebUI: every space-separated term must occur
- * (case-insensitive), or one regular expression. An invalid regex matches nothing.
+ * The text filter of the stock WebUI: every space-separated term must occur, "-term" must not,
+ * "+term" is the same as "term" (case-insensitive; containsAllTerms in www/private/scripts/misc.js);
+ * or one regular expression. An invalid regex matches nothing.
  */
 export function textMatcher(filter: TextFilter): (t: Torrent) => boolean {
   const text = filter.text.trim();
@@ -190,10 +191,15 @@ export function textMatcher(filter: TextFilter): (t: Torrent) => boolean {
     }
     return (t) => re.test(value(t));
   }
-  const terms = text.toLowerCase().split(/\s+/);
+  const terms = text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((term) => ({ text: term.replace(/^[+-]/, ""), excluded: term.startsWith("-") }))
+    // a lonely + or - says nothing
+    .filter((term) => term.text);
   return (t) => {
     const v = value(t).toLowerCase();
-    return terms.every((term) => v.includes(term));
+    return terms.every((term) => v.includes(term.text) !== term.excluded);
   };
 }
 
@@ -221,12 +227,21 @@ export function countBy<T>(items: T[], predicate: (item: T) => boolean): number 
   return n;
 }
 
+/** Part by part, so "Filme/4K" comes right after "Filme" and not after "Filme 2". */
+function comparePaths(a: string, b: string): number {
+  const x = a.split("/");
+  const y = b.split("/");
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const order = x[i]!.localeCompare(y[i]!);
+    if (order) return order;
+  }
+  return x.length - y.length;
+}
+
 /** Categories as a tree, sorted, with depth for indenting ("Filme", "Filme/4K"). */
 export function categoryTree(names: string[]): { name: string; label: string; depth: number }[] {
-  return [...names]
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => {
-      const parts = name.split("/");
-      return { name, label: parts[parts.length - 1] ?? name, depth: parts.length - 1 };
-    });
+  return [...names].sort(comparePaths).map((name) => {
+    const parts = name.split("/");
+    return { name, label: parts[parts.length - 1] ?? name, depth: parts.length - 1 };
+  });
 }

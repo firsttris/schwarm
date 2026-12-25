@@ -1,3 +1,4 @@
+import { MAX_ETA } from "@/lib/format";
 import type { Category, MaindataResponse, PeerDelta, ServerState, Torrent } from "./schemas";
 
 /**
@@ -23,8 +24,68 @@ export const emptyMaindata: MaindataState = {
   serverState: {},
 };
 
-/** Fields that qBittorrent 5.0 and 5.1 do not send for a torrent (serialize_torrent.h). */
-const addedLater: Partial<Torrent> = {
+/**
+ * What a torrent starts with, so a field that is missing or left out as unreadable is never
+ * undefined. qBittorrent 5.0 and 5.1 do not send all of them (serialize_torrent.h).
+ */
+const blank: Omit<Torrent, "hash"> = {
+  infohash_v1: "",
+  infohash_v2: "",
+  name: "",
+  has_metadata: true,
+  private: null,
+  total_size: 0,
+  magnet_uri: "",
+  size: 0,
+  progress: 0,
+  dlspeed: 0,
+  upspeed: 0,
+  priority: 0,
+  num_seeds: 0,
+  num_complete: 0,
+  num_leechs: 0,
+  num_incomplete: 0,
+  state: "unknown",
+  eta: MAX_ETA,
+  seq_dl: false,
+  f_l_piece_prio: false,
+  category: "",
+  tags: "",
+  super_seeding: false,
+  force_start: false,
+  save_path: "",
+  download_path: "",
+  content_path: "",
+  root_path: "",
+  added_on: -1,
+  completion_on: -1,
+  tracker: "",
+  trackers_count: 0,
+  dl_limit: 0,
+  up_limit: 0,
+  downloaded: 0,
+  uploaded: 0,
+  downloaded_session: 0,
+  uploaded_session: 0,
+  amount_left: 0,
+  completed: 0,
+  max_ratio: -1,
+  max_seeding_time: -1,
+  max_inactive_seeding_time: -1,
+  ratio: 0,
+  // -2: as in the settings (USE_GLOBAL_RATIO in sharelimits.h)
+  ratio_limit: -2,
+  popularity: 0,
+  seeding_time_limit: -2,
+  inactive_seeding_time_limit: -2,
+  seen_complete: -1,
+  auto_tmm: false,
+  time_active: 0,
+  seeding_time: 0,
+  last_activity: -1,
+  availability: -1,
+  reannounce: 0,
+  comment: "",
   created_by: "",
   creation_date: -1,
   piece_size: 0,
@@ -51,7 +112,7 @@ export function mergeMaindata(prev: MaindataState | undefined, res: MaindataResp
   if (res.torrents || res.torrents_removed?.length) {
     torrents = { ...base.torrents };
     for (const [hash, delta] of Object.entries(res.torrents ?? {})) {
-      torrents[hash] = { ...(torrents[hash] ?? addedLater), ...delta, hash } as Torrent;
+      torrents[hash] = { ...(torrents[hash] ?? blank), ...delta, hash } as Torrent;
     }
     for (const hash of res.torrents_removed ?? []) delete torrents[hash];
   }
@@ -88,16 +149,19 @@ export interface Peer {
   key: string;
   client: string;
   connection: string;
-  country: string;
-  country_code: string;
+  /** null while qBittorrent does not look up countries. */
+  country: string | null;
+  country_code: string | null;
   dl_speed: number;
   up_speed: number;
   downloaded: number;
   uploaded: number;
   flags: string;
   flags_desc: string;
-  ip: string;
-  port: number;
+  /** Missing for an I2P peer, which has i2p_dest instead (torrentPeersAction). */
+  ip?: string;
+  port?: number;
+  i2p_dest?: string;
   progress: number;
   relevance: number;
 }
@@ -106,6 +170,24 @@ export interface PeersState {
   rid: number;
   showFlags: boolean;
   peers: Record<string, Peer>;
+}
+
+/** "203.0.113.5:6881", "[2001:db8::1]:6881" (PeerAddress::parse needs the brackets) or an I2P address. */
+export function peerAddress(p: Pick<Peer, "ip" | "port" | "i2p_dest">): string {
+  if (!p.ip) return p.i2p_dest ?? "";
+  return p.ip.includes(":") ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`;
+}
+
+let peersAskedFor: string | undefined;
+/**
+ * The rid to ask sync/torrentPeers with. qBittorrent remembers one answer per session, whichever
+ * torrent it was for (m_lastPeersResponse in synccontroller.cpp), and counts from 1 for each: after
+ * another torrent was asked for, a kept rid can hit that one's list, so start over with 0.
+ */
+export function nextPeersRid(hash: string, prev: PeersState | undefined): number {
+  const rid = peersAskedFor === hash ? (prev?.rid ?? 0) : 0;
+  peersAskedFor = hash;
+  return rid;
 }
 
 /** Same idea for sync/torrentPeers, whose peers are keyed by "ip:port". */

@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/lib/confirm";
+import { pluginSources } from "@/lib/search-sources";
 import { m } from "@/paraglide/messages.js";
 import { useSearchPlugins } from "./search-page";
 
@@ -32,13 +33,11 @@ export function SearchPluginsSection() {
 
   const install = async (event: FormEvent) => {
     event.preventDefault();
-    const sources = source
-      .split(/\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const sources = pluginSources(source);
     if (!sources.length) return;
+    const done = await run(() => api.installSearchPlugins(sources), { success: m.toast_plugin_installing() });
+    if (done === undefined) return;
     setSource("");
-    await run(() => api.installSearchPlugins(sources), { success: m.toast_plugin_installing() });
     reloadSoon();
   };
 

@@ -4,10 +4,15 @@ import { formatLimit } from "./format";
 
 const MB = 1000 * 1000;
 
-/** A speed limit in bytes/s as MB/s text for an input; empty for unlimited. */
+/**
+ * A speed limit in bytes/s as MB/s text for an input; empty for unlimited. Rounded, but a small
+ * one keeps two digits and never reads as 0 (unlimited). Forms send only what the user changed.
+ */
 export function formatMbps(bytesPerSecond: number, locale = getLocale()): string {
   if (!(bytesPerSecond > 0)) return "";
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(bytesPerSecond / MB);
+  const mbps = bytesPerSecond / MB;
+  const digits = mbps < 0.1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 };
+  return new Intl.NumberFormat(locale, { ...digits, useGrouping: false }).format(mbps);
 }
 
 /** MB/s text (comma or point) to bytes/s; empty or 0 is unlimited (0), garbage is NaN. */

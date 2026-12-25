@@ -1,16 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { api, isAuthError } from "@/api/client";
 import { authState, preferencesQuery } from "@/api/queries";
 import { m } from "@/paraglide/messages.js";
 import { createMemoryStore } from "../store";
+import { type Changes, changeField, problemsOf, withoutSent, withPartners } from "./changes";
 
 /**
  * Unsaved changes to app/preferences, kept while moving between the settings sections and
- * saved together. Only changed fields are sent; qBittorrent leaves the others alone.
+ * saved together. Only changed fields are sent, with the ones qBittorrent reads together with
+ * them (changes.ts); it leaves the others alone.
  */
-const draftStore = createMemoryStore<Record<string, unknown>>({});
+const draftStore = createMemoryStore<Changes>({});
 
 export function usePreferencesDraft() {
   const queryClient = useQueryClient();
@@ -29,24 +31,22 @@ export function usePreferencesDraft() {
   );
 
   const set = useCallback(
-    (key: string, next: unknown) =>
-      draftStore.set((prev) => {
-        const copy = { ...prev };
-        if (JSON.stringify(query.data?.[key]) === JSON.stringify(next) && key !== "web_ui_password") delete copy[key];
-        else copy[key] = next;
-        return copy;
-      }),
+    (key: string, next: unknown) => draftStore.set((prev) => changeField(prev, query.data, key, next)),
     [query.data],
   );
+
+  const problems = useMemo(() => problemsOf(changes), [changes]);
 
   const discard = useCallback(() => draftStore.set({}), []);
 
   const save = useCallback(async () => {
     const pending = draftStore.get();
-    if (!Object.keys(pending).length) return;
+    if (!Object.keys(pending).length || problemsOf(pending).size) return;
     try {
-      await api.setPreferences(pending);
-      draftStore.set({});
+      await api.setPreferences(
+        withPartners(pending, queryClient.getQueryData<Record<string, unknown>>(preferencesQuery.queryKey)),
+      );
+      draftStore.set((now) => withoutSent(now, pending));
       toast.success(m.toast_prefs_saved());
     } catch (error) {
       if (isAuthError(error)) authState.set(true);
@@ -56,5 +56,5 @@ export function usePreferencesDraft() {
     }
   }, [queryClient]);
 
-  return { query, changes, count: Object.keys(changes).length, value, known, set, discard, save };
+  return { query, changes, problems, count: Object.keys(changes).length, value, known, set, discard, save };
 }

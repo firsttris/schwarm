@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { speedHistory, useMaindata } from "@/api/queries";
+import { useMaindata } from "@/api/queries";
 import type { ServerState } from "@/api/schemas";
+import { speedHistory } from "@/api/speed-history";
 import { SpeedChart } from "@/components/charts/speed-chart";
 import { Separator } from "@/components/ui/separator";
 import { useFeatures } from "@/lib/features";

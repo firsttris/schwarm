@@ -182,3 +182,41 @@ test("creates a category and a tag from the context menu", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await serverTorrent(page, "Fedora")).tags).toContain("wichtig");
 });
+
+test("the speed limits send only what was changed", async ({ page }) => {
+  // limits that MB/s with two digits cannot show exactly
+  const limits = { alt_dl_limit: 4096, alt_up_limit: 10240, up_limit: 1048576 };
+  await page.request.post("./api/v2/app/setPreferences", { form: { json: JSON.stringify(limits) } });
+  await openTorrents(page);
+  await page.getByTestId("global-speeds").click();
+  await page.getByRole("menuitem", { name: "Limits bearbeiten …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tempo-Limits" });
+  await dialog.getByLabel("Von").fill("09:30");
+  const request = page.waitForRequest("**/app/setPreferences");
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  // the hour and the minute only count together (setPreferencesAction in appcontroller.cpp)
+  const sent = new URLSearchParams((await request).postData() ?? "").get("json") ?? "";
+  expect(JSON.parse(sent)).toEqual({ schedule_from_hour: 9, schedule_from_min: 30 });
+  await expect(dialog).toBeHidden();
+  const prefs = await (await page.request.get("./api/v2/app/preferences")).json();
+  expect(prefs).toMatchObject({ ...limits, schedule_from_hour: 9, schedule_from_min: 30, schedule_to_hour: 18 });
+});
+
+test("the speed limits wait for qBittorrent's settings", async ({ page }) => {
+  await openTorrents(page);
+  let answer = () => {};
+  const wait = new Promise<void>((done) => {
+    answer = done;
+  });
+  await page.route("**/app/preferences", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await page.getByTestId("global-speeds").click();
+  await page.getByRole("menuitem", { name: "Limits bearbeiten …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tempo-Limits" });
+  await expect(dialog.getByRole("button", { name: "Speichern" })).toBeDisabled();
+  answer();
+  await expect(dialog.getByRole("group", { name: "Normal" }).getByLabel("Upload")).toHaveValue("5");
+  await expect(dialog.getByRole("button", { name: "Speichern" })).toBeEnabled();
+});

@@ -23,6 +23,7 @@ import { buildFileTree, type FileNode, filterTree, flattenTree, isWanted, MIXED 
 import { formatBytes, percentValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
+import { FileRows } from "./file-rows";
 import { InputDialog, type InputDialogState } from "./input-dialog";
 import { RenameFilesDialog } from "./rename-files-dialog";
 
@@ -100,9 +101,10 @@ export function FilesTab({ t }: { t: Torrent }) {
 
   const tree = useMemo(() => buildFileTree(files ?? []), [files]);
   const allNodes = useMemo(() => flattenTree(tree), [tree]);
+  const filtered = useMemo(() => filterTree(tree, filter), [tree, filter]);
   const rows = useMemo(
-    () => flattenTree(filterTree(tree, filter), filter ? new Set() : collapsed),
-    [tree, filter, collapsed],
+    () => flattenTree(filtered, filter.trim() ? new Set() : collapsed),
+    [filtered, filter, collapsed],
   );
 
   const setPriority = (indices: number[], priority: number) => {
@@ -132,9 +134,10 @@ export function FilesTab({ t }: { t: Torrent }) {
     return wantedCount === 0 ? false : wantedCount === node.indices.length ? true : "indeterminate";
   };
   const wanted = all.filter((f) => isWanted(f.priority));
-  const allWanted = wanted.length === all.length;
-  const someWanted = wanted.length > 0;
-  const ignored = all.filter((f) => !isWanted(f.priority)).map((f) => f.index);
+  // With a filter, "all" means the files it found
+  const listed = filtered.flatMap((node) => node.indices);
+  const listedWanted = listed.filter((i) => isWanted(priorityOf.get(i) ?? 0)).length;
+  const ignored = listed.filter((i) => !isWanted(priorityOf.get(i) ?? 0));
 
   return (
     <div className="flex flex-col gap-4">
@@ -160,91 +163,86 @@ export function FilesTab({ t }: { t: Torrent }) {
       <section className="overflow-hidden rounded-lg border text-sm" aria-label={m.tab_files()}>
         <div className="grid min-h-10 grid-cols-[16px_minmax(0,1fr)_64px_96px] items-center gap-3 border-b px-2 font-medium">
           <Checkbox
-            checked={allWanted ? true : someWanted ? "indeterminate" : false}
-            onCheckedChange={(v) =>
-              setPriority(
-                all.map((f) => f.index),
-                v === true ? FilePriority.Normal : FilePriority.Ignored,
-              )
-            }
-            aria-label={m.files_all()}
+            checked={listedWanted === 0 ? false : listedWanted === listed.length ? true : "indeterminate"}
+            disabled={!listed.length}
+            onCheckedChange={(v) => setPriority(listed, v === true ? FilePriority.Normal : FilePriority.Ignored)}
+            aria-label={filter.trim() ? m.files_all_found() : m.files_all()}
           />
           <span>{m.col_name()}</span>
           <span className="text-right">{m.col_size()}</span>
           <span className="text-right">{m.priority()}</span>
         </div>
-        {rows.map((node) => {
-          const on = isWanted(node.priority);
-          return (
-            <div
-              key={node.path}
-              className="group/file grid min-h-11 grid-cols-[16px_minmax(0,1fr)_64px_96px] items-center gap-3 border-b px-2 py-1.5 last:border-b-0"
-            >
-              <Checkbox
-                checked={wantedState(node)}
-                onCheckedChange={(v) =>
-                  setPriority(node.indices, v === true ? FilePriority.Normal : FilePriority.Ignored)
-                }
-                aria-label={m.files_want({ name: node.name })}
-              />
-              <span className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: node.depth * 16 }}>
-                {node.isDir && (
-                  <button
-                    type="button"
-                    className="-ml-0.5 rounded-sm text-muted-foreground hover:text-foreground"
-                    onClick={() => toggleDir(node.path)}
-                    aria-label={collapsed.has(node.path) ? m.expand() : m.collapse()}
-                  >
-                    {collapsed.has(node.path) ? (
-                      <ChevronRightIcon className="size-4" />
-                    ) : (
-                      <ChevronDownIcon className="size-4" />
-                    )}
-                  </button>
-                )}
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span
-                    className={cn(
-                      "truncate",
-                      node.isDir && "font-medium",
-                      !node.isDir && !on && "text-muted-foreground line-through",
-                    )}
-                    title={node.path}
-                  >
-                    {node.name}
+        <FileRows nodes={rows} label={m.tab_files()} className="group/file min-h-11 py-1.5">
+          {(node) => {
+            const on = isWanted(node.priority);
+            return (
+              <>
+                <Checkbox
+                  checked={wantedState(node)}
+                  onCheckedChange={(v) =>
+                    setPriority(node.indices, v === true ? FilePriority.Normal : FilePriority.Ignored)
+                  }
+                  aria-label={m.files_want({ name: node.name })}
+                />
+                <span className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: node.depth * 16 }}>
+                  {node.isDir && (
                     <button
                       type="button"
-                      className="ml-1.5 inline-flex align-middle text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/file:opacity-100"
-                      aria-label={m.rename_name({ name: node.name })}
-                      onClick={() => renameOne(node)}
+                      className="-ml-0.5 rounded-sm text-muted-foreground hover:text-foreground"
+                      onClick={() => toggleDir(node.path)}
+                      aria-label={collapsed.has(node.path) ? m.expand() : m.collapse()}
                     >
-                      <PencilIcon className="size-3.5" />
+                      {collapsed.has(node.path) ? (
+                        <ChevronRightIcon className="size-4" />
+                      ) : (
+                        <ChevronDownIcon className="size-4" />
+                      )}
                     </button>
-                    {!node.isDir && node.progress >= 1 && has("downloadFile") && (
-                      // a finished file straight into the browser (torrents/downloadFile, qBittorrent 5.3)
-                      <a
-                        href={api.fileDownloadUrl(t.hash, node.indices[0]!)}
-                        download={node.name}
-                        className="ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground"
-                        aria-label={m.file_download({ name: node.name })}
-                        title={m.file_download({ name: node.name })}
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span
+                      className={cn(
+                        "truncate",
+                        node.isDir && "font-medium",
+                        !node.isDir && !on && "text-muted-foreground line-through",
+                      )}
+                      title={node.path}
+                    >
+                      {node.name}
+                      <button
+                        type="button"
+                        className="ml-1.5 inline-flex align-middle text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/file:opacity-100"
+                        aria-label={m.rename_name({ name: node.name })}
+                        onClick={() => renameOne(node)}
                       >
-                        <DownloadIcon className="size-3.5" />
-                      </a>
+                        <PencilIcon className="size-3.5" />
+                      </button>
+                      {!node.isDir && node.progress >= 1 && has("downloadFile") && (
+                        // a finished file straight into the browser (torrents/downloadFile, qBittorrent 5.3)
+                        <a
+                          href={api.fileDownloadUrl(t.hash, node.indices[0]!)}
+                          download={node.name}
+                          className="ml-1.5 inline-flex align-middle text-muted-foreground hover:text-foreground"
+                          aria-label={m.file_download({ name: node.name })}
+                          title={m.file_download({ name: node.name })}
+                        >
+                          <DownloadIcon className="size-3.5" />
+                        </a>
+                      )}
+                    </span>
+                    {!node.isDir && on && (
+                      <Progress value={percentValue(node.progress)} className="h-1.5" aria-label={m.col_progress()} />
                     )}
                   </span>
-                  {!node.isDir && on && (
-                    <Progress value={percentValue(node.progress)} className="h-1.5" aria-label={m.col_progress()} />
-                  )}
                 </span>
-              </span>
-              <span className="text-right text-[13px] text-muted-foreground tabular-nums">
-                {formatBytes(node.size)}
-              </span>
-              <PriorityMenu node={node} onChange={(p) => setPriority(node.indices, p)} />
-            </div>
-          );
-        })}
+                <span className="text-right text-[13px] text-muted-foreground tabular-nums">
+                  {formatBytes(node.size)}
+                </span>
+                <PriorityMenu node={node} onChange={(p) => setPriority(node.indices, p)} />
+              </>
+            );
+          }}
+        </FileRows>
       </section>
 
       <div className="flex items-center justify-between text-sm tabular-nums">

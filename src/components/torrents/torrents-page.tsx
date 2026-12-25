@@ -86,12 +86,12 @@ export function TorrentsPage() {
   const { text, status: statusFacet, category: categoryFacet } = filterStore.use();
   const setText = (next: TextFilter) => filterStore.set((s) => ({ ...s, text: next }));
   const { sorting } = sortingStore.use();
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [picked, setPicked] = useState<RowSelectionState>({});
   /** The phone list shows checkboxes, and a tap selects instead of opening. */
   const [selecting, setSelecting] = useState(false);
   const endSelecting = () => {
     setSelecting(false);
-    setRowSelection({});
+    setPicked({});
   };
 
   useEffect(() => lastSearchStore.set({ ...search, torrent: undefined, tab: undefined }), [search]);
@@ -123,14 +123,26 @@ export function TorrentsPage() {
     );
   }, [scoped, text, statusFacet, categoryFacet]);
 
+  // Only what the list shows is selected: no key or button may reach a torrent the filters hide
+  const rowSelection = useMemo<RowSelectionState>(
+    () => Object.fromEntries(rows.filter((t) => picked[t.hash]).map((t) => [t.hash, true])),
+    [rows, picked],
+  );
+  useEffect(() => {
+    if (Object.keys(picked).some((h) => !rowSelection[h])) setPicked(rowSelection);
+  }, [picked, rowSelection]);
+
   const panelOpen = !!search.torrent && !isMobile;
   const listRef = useRef<HTMLDivElement>(null);
   const listWidth = useElementWidth(listRef);
 
   // Opening is a step back in the browser; going through torrents while they are open is not
+  const panelOpenRef = useRef(panelOpen);
+  panelOpenRef.current = panelOpen;
+  // Stable, because new columns mount every cell again and the focused one would lose the focus
   const openDetails = useCallback(
-    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }), replace: panelOpen }),
-    [navigate, panelOpen],
+    (hash: string) => navigate({ search: (prev) => ({ ...prev, torrent: hash }), replace: panelOpenRef.current }),
+    [navigate],
   );
 
   const columns = useMemo(
@@ -156,19 +168,11 @@ export function TorrentsPage() {
     },
     onSortingChange: (updater) =>
       sortingStore.set((s) => ({ sorting: typeof updater === "function" ? updater(s.sorting) : updater })),
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: setPicked,
     enableSortingRemoval: true,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
-
-  // Forget selected torrents that are gone
-  useEffect(() => {
-    const keys = Object.keys(rowSelection);
-    if (keys.some((h) => !data?.torrents[h])) {
-      setRowSelection(Object.fromEntries(keys.filter((h) => data?.torrents[h]).map((h) => [h, true])));
-    }
-  }, [data?.torrents, rowSelection]);
 
   const selected = useMemo(
     () =>
@@ -196,7 +200,10 @@ export function TorrentsPage() {
   const phoneStatus = search.status ?? "all";
 
   const details = (
-    <WhenUsed active={!!search.torrent}>
+    <WhenUsed
+      active={!!search.torrent}
+      onClose={() => navigate({ search: (prev) => ({ ...prev, torrent: undefined }) })}
+    >
       <TorrentDetails hash={search.torrent} />
     </WhenUsed>
   );
@@ -243,7 +250,7 @@ export function TorrentsPage() {
             selected={selected}
             onSelect={(hash) => {
               setSelecting(true);
-              setRowSelection((prev) => ({ ...prev, [hash]: true }));
+              setPicked((prev) => ({ ...prev, [hash]: true }));
             }}
             onOpen={openDetails}
           />

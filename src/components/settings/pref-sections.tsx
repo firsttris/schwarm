@@ -1,21 +1,26 @@
 import { ShieldCheckIcon } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { useMaindata, useRunAction } from "@/api/queries";
+import type { Category } from "@/api/schemas";
 import { PathInput } from "@/components/path-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { confirm } from "@/lib/confirm";
 import {
+  field,
   looksLikeVpnInterface,
   matchesQuery,
   preferenceFields,
   preferenceSections,
   sectionLabel,
 } from "@/lib/preferences";
+import { accessWarning, limitSwitch } from "@/lib/preferences/changes";
 import { usePreferencesDraft } from "@/lib/preferences/draft";
+import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { SearchPluginsSection } from "../search/search-plugins";
 import { ApiKeyControl, TestMailButton } from "./api-key";
@@ -50,6 +55,7 @@ function Fields({ draft, items, disabled }: { draft: Draft; items: Item[]; disab
             readValue={draft.value}
             onChange={(v) => draft.set(i.key, v)}
             description={i.description}
+            problem={draft.problems.get(i.key)}
             disabled={disabled?.(i.key)}
           />
         ))}
@@ -70,15 +76,63 @@ export function SectionShell({ title, text, children }: { title: string; text: s
   );
 }
 
+/** Without the values nothing may be edited: every option would look empty, and saving replace it. */
+export function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border p-4 text-sm">
+      {m.prefs_load_failed()}
+      <Button variant="outline" size="sm" onClick={retry}>
+        {m.prefs_load_retry()}
+      </Button>
+    </div>
+  );
+}
+
 function Loading({ draft, children }: { draft: Draft; children: ReactNode }) {
   if (draft.query.isPending) return <Skeleton className="h-64 w-full" />;
+  if (!draft.query.data) {
+    return <LoadFailed retry={() => void draft.query.refetch()} />;
+  }
   return <>{children}</>;
+}
+
+/** The folder of one category. It is only saved when it was changed here, not by passing through. */
+function CategoryPath({ category: c }: { category: Category }) {
+  const run = useRunAction();
+  const [text, setText] = useState<string>();
+  const before = useRef(c.savePath);
+  const save = async () => {
+    if (text === undefined || text === before.current) return setText(undefined);
+    // before 5.3 qBittorrent resets the folder for unfinished files when it is not sent
+    const done = await run(() => api.editCategory(c.name, { savePath: text, downloadPath: c.download_path ?? null }), {
+      success: m.toast_category_saved(),
+    });
+    if (done !== undefined) setText(undefined);
+  };
+  return (
+    <div className="flex items-center gap-4 border-b px-3 py-2 last:border-b-0">
+      <Label htmlFor={`cat-${c.name}`} className="w-28 shrink-0 truncate">
+        {c.name}
+      </Label>
+      <PathInput
+        id={`cat-${c.name}`}
+        value={text ?? c.savePath}
+        placeholder={m.category_default_path()}
+        className="h-8 font-mono text-[13px]"
+        onFocus={() => {
+          before.current = c.savePath;
+          setText((typed) => typed ?? c.savePath);
+        }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => void save()}
+      />
+    </div>
+  );
 }
 
 /** Category folders, changed directly with torrents/editCategory when a field loses focus. */
 function CategoryPaths() {
   const { data } = useMaindata();
-  const run = useRunAction();
   const categories = Object.values(data?.categories ?? {}).sort((a, b) => a.name.localeCompare(b.name));
   if (!categories.length) return null;
   return (
@@ -86,25 +140,7 @@ function CategoryPaths() {
       <span className="font-medium text-sm">{m.prefs_category_paths()}</span>
       <div className="rounded-lg border">
         {categories.map((c) => (
-          <div key={c.name} className="flex items-center gap-4 border-b px-3 py-2 last:border-b-0">
-            <Label htmlFor={`cat-${c.name}`} className="w-28 shrink-0 truncate">
-              {c.name}
-            </Label>
-            <PathInput
-              id={`cat-${c.name}`}
-              defaultValue={c.savePath}
-              placeholder={m.category_default_path()}
-              className="h-8 font-mono text-[13px]"
-              onBlur={(e) => {
-                if (e.target.value !== c.savePath)
-                  // before 5.3 qBittorrent resets the folder for unfinished files when it is not sent
-                  void run(
-                    () => api.editCategory(c.name, { savePath: e.target.value, downloadPath: c.download_path ?? null }),
-                    { success: m.toast_category_saved() },
-                  );
-              }}
-            />
-          </div>
+          <CategoryPath key={c.name} category={c} />
         ))}
       </div>
       <span className="text-muted-foreground text-sm">{m.prefs_category_paths_hint()}</span>
@@ -358,6 +394,9 @@ export function AllOptionsSection() {
                     layout="row"
                     control={f.key === "web_ui_api_key" ? <ApiKeyControl /> : undefined}
                     description={f.key === "mail_notification_enabled" ? <TestMailButton /> : undefined}
+                    problem={draft.problems.get(f.key)}
+                    // without its switch qBittorrent keeps no value for a share limit
+                    disabled={limitSwitch.has(f.key) && draft.value(limitSwitch.get(f.key)!) !== true}
                     value={draft.value(f.key)}
                     readValue={draft.value}
                     onChange={(v) => draft.set(f.key, v)}
@@ -376,17 +415,30 @@ export function AllOptionsSection() {
 export function SaveBar() {
   const draft = usePreferencesDraft();
   if (!draft.count) return null;
+  const [broken] = draft.problems.keys();
+  const save = () => {
+    const warning = accessWarning(draft.changes, draft.query.data, new URL(window.location.href));
+    if (!warning) return void draft.save();
+    confirm({
+      title: m.prefs_access_title(),
+      text: warning,
+      action: m.save(),
+      onConfirm: () => void draft.save(),
+    });
+  };
   return (
     <div
       className="fixed inset-x-0 bottom-[calc(68px+env(safe-area-inset-bottom))] z-20 flex justify-center px-4 md:bottom-6"
       data-testid="save-bar"
     >
       <div className="flex items-center gap-3 rounded-lg border bg-popover px-4 py-2 text-sm shadow-lg">
-        <span className="tabular-nums">{m.prefs_unsaved({ n: draft.count })}</span>
+        <span className={cn("tabular-nums", broken && "text-destructive")} role="status">
+          {broken ? m.prefs_fix_first({ field: field(broken).label() }) : m.prefs_unsaved({ n: draft.count })}
+        </span>
         <Button variant="outline" size="sm" onClick={draft.discard}>
           {m.rule_discard()}
         </Button>
-        <Button size="sm" onClick={() => void draft.save()}>
+        <Button size="sm" disabled={!!broken} onClick={save}>
           {m.save()}
         </Button>
       </div>

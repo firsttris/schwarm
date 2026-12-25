@@ -19,9 +19,11 @@ import {
  * A small stand-in for qBittorrent's WebUI API v2, for development and the E2E tests.
  * It follows the behaviour of qBittorrent 5.3.0 where the UI depends on it:
  * - without a session every API call but auth/login answers 403 (webapplication.cpp,
- *   processAPIRequest); a wrong login answers 401 (authcontroller.cpp);
- * - sync/maindata sends a full update for rid=0 or an unknown rid, otherwise only the
- *   fields that changed since that rid, plus *_removed lists (synccontroller.cpp);
+ *   processAPIRequest); a wrong login answers 401, too many of them 403 (authcontroller.cpp);
+ * - a POST from another origin answers 401 (isCrossSiteRequest), a GET to a POST-only action 405;
+ * - sync/maindata keeps one state per session, the last one the client has confirmed with its rid,
+ *   and sends what changed since then, plus *_removed lists; any other rid gets a full update
+ *   (synccontroller.cpp). Tabs of one browser share the session;
  * - POST parameters as form data, lists joined with "|" (torrentscontroller.cpp).
  */
 
@@ -61,6 +63,21 @@ const endpointSince: Record<string, string> = {
   "transfer/pauseSession": "2.16.2",
   "transfer/resumeSession": "2.16.2",
 };
+/** Actions that take only POST; GET is answered with 405 (m_allowedMethod in webapplication.h at 5.3.0). */
+const postOnly = new Set(
+  Object.entries({
+    app: "deleteAPIKey rotateAPIKey sendTestEmail setCookies setPreferences shutdown",
+    auth: "login logout",
+    clientdata: "store",
+    rss: "addFeed addFolder cloneRule importRules markAsRead moveItem refreshItem removeItem removeRule renameRule setFeedRefreshInterval setFeedURL setRule",
+    search: "delete downloadTorrent enablePlugin installPlugin start stop uninstallPlugin updatePlugins",
+    torrentcreator: "addTask deleteTask",
+    torrents:
+      "add addPeers addTags addTrackers addWebSeeds bottomPrio createCategory createTags decreasePrio delete deleteTags editCategory editTracker editWebSeed fetchMetadata filePrio increasePrio parseMetadata reannounce recheck removeCategories removeTags removeTrackers removeWebSeeds rename renameFile renameFolder setAutoManagement setCategory setComment setDownloadLimit setDownloadPath setForceStart setLocation setSavePath setShareLimits setSSLParameters setSuperSeeding setTags setUploadLimit start stop toggleFirstLastPiecePrio toggleSequentialDownload topPrio",
+    transfer:
+      "banPeers pauseSession resumeSession setDownloadLimit setSpeedLimits setSpeedLimitsMode setUploadLimit toggleSpeedLimitsMode",
+  }).flatMap(([scope, actions]) => actions.split(" ").map((action) => `${scope}/${action}`)),
+);
 const notIn50 = [
   "connections_count",
   "connections_limit",
@@ -80,17 +97,52 @@ const older = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true
 
 type Json = Record<string, unknown>;
 
+/** Logger::getMessages and getPeers (src/base/logger.cpp): by count, so a too high id gives nothing. */
+function logAfter<T>(list: T[], lastKnownId: string | null): T[] {
+  const last = Number.parseInt(lastKnownId ?? "", 10);
+  const diff = list.length - last - 1;
+  if (Number.isNaN(last) || last === -1 || diff >= list.length) return list;
+  return diff <= 0 ? [] : list.slice(-diff);
+}
+
+/** Like QUrl::fromPercentEncoding: what is no escape stays as it is. */
+const percentDecoded = (value: string) =>
+  value.replace(/(?:%[\da-f]{2})+/gi, (escapes) =>
+    new TextDecoder().decode(Uint8Array.from(escapes.slice(1).split("%"), (hex) => Number.parseInt(hex, 16))),
+  );
+
+/**
+ * Decoded once more and parsed strictly, kept as QUrl::toString() gives it (spaces unescaped);
+ * undefined is a 400 (validateWebSeedUrl in torrentscontroller.cpp). */
+function webSeedUrl(param: string): string | undefined {
+  const url = percentDecoded(param);
+  return /^(https?|ftp):\/\/[^\s"<>\\^`{|}]+$/i.test(url) && !/%(?![\da-f]{2})/i.test(url)
+    ? url.replaceAll("%20", " ")
+    : undefined;
+}
+
+/** The IP of "ip:port" or "[ip]:port", else undefined (src/base/bittorrent/peeraddress.cpp). */
+function parsePeer(address: string): string | undefined {
+  const [, v6, v4, port] = /^(?:\[([\da-f:.]+)\]|([\d.]+)):(\d+)$/i.exec(address) ?? [];
+  return Number(port) > 0 && Number(port) < 65536 ? (v6 ?? v4) : undefined;
+}
+
 const MAX_ETA = 8640000;
 const SID = "mock-session";
+/** web_ui_max_auth_fail_count, 5 unless changed. */
+const MAX_FAILED_LOGINS = 5;
 
 export function createMockApi(initial: MockOptions = {}) {
   let options: Required<MockOptions>;
   let torrents: MockTorrent[];
   let categories: Record<string, MockCategory>;
   let tags: string[];
-  let snapshots: Map<number, Json>;
-  let lastRid: number;
-  let peerSnapshots: Map<string, Json>;
+  /** One answer per session, whichever torrent it was for (generateSyncData in synccontroller.cpp). */
+  let lastPeers: { rid: number; peers: Json };
+  let acceptedPeers: { rid: number; peers: Json };
+  /** Per session: the last answer, and the one the client is known to have (m_maindataSyncBuf). */
+  let sync: { sentId: number; sent: Json; acceptedId: number; accepted: Json };
+  let failedLogins: number;
   let sessions: Set<string>;
   let addCounter: number;
   let altSpeed: boolean;
@@ -122,9 +174,10 @@ export function createMockApi(initial: MockOptions = {}) {
     torrents = makeFixtures();
     categories = structuredClone(fixtureCategories);
     tags = [...fixtureTags];
-    snapshots = new Map();
-    lastRid = 0;
-    peerSnapshots = new Map();
+    lastPeers = { rid: 0, peers: {} };
+    acceptedPeers = { rid: 0, peers: {} };
+    sync = { sentId: 0, sent: {}, acceptedId: 0, accepted: {} };
+    failedLogins = 0;
     sessions = new Set();
     addCounter = 0;
     altSpeed = false;
@@ -354,13 +407,19 @@ export function createMockApi(initial: MockOptions = {}) {
 
   function maindata(rid: number): Json {
     const state = fullState();
-    const prev = snapshots.get(rid);
-    const id = (lastRid % 1000000) + 1;
-    lastRid = id;
-    snapshots.set(id, state);
-    // keep the last few snapshots, like qBittorrent keeps the last accepted one
-    for (const key of [...snapshots.keys()]) if (key < id - 5) snapshots.delete(key);
-    if (!rid || !prev) return { rid: id, full_update: true, ...state };
+    if (rid > 0 && sync.sentId === rid) {
+      sync.acceptedId = rid;
+      sync.accepted = sync.sent;
+    }
+    const prev = rid > 0 && sync.sentId > 0 && sync.acceptedId === rid ? sync.accepted : undefined;
+    const id = (sync.sentId % 1000000) + 1;
+    sync.sentId = id;
+    sync.sent = state;
+    if (!prev) {
+      // a full answer fills the buffer of changes, so the confirmed rid would get everything again
+      sync.accepted = { torrents: {}, categories: {}, tags: [], trackers: {}, server_state: {} };
+      return { rid: id, full_update: true, ...state };
+    }
 
     const out: Json = { rid: id };
     const prevTorrents = prev.torrents as Record<string, Json>;
@@ -449,14 +508,16 @@ export function createMockApi(initial: MockOptions = {}) {
 
   function peersOf(t: MockTorrent): Record<string, Json> {
     const out: Record<string, Json> = {};
+    const countries = prefs.resolve_peer_countries === true;
     for (const p of t.peers) {
-      const key = `${p.ip}:${p.port}`;
+      const key = p.ip.includes(":") ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`;
       out[key] = {
         client: p.client,
         peer_id_client: p.client.split(" ")[0],
         connection: p.connection,
-        country: p.country,
-        country_code: p.country_code,
+        // null while countries are not looked up (torrentPeersAction)
+        country: countries ? p.country : null,
+        country_code: countries ? p.country_code : null,
         dl_speed: p.dl_speed,
         up_speed: p.up_speed,
         downloaded: Math.round(p.dl_speed * 300),
@@ -496,6 +557,38 @@ export function createMockApi(initial: MockOptions = {}) {
     let node: MockFeed | MockFolder | undefined = rssTree;
     for (const part of path.split("\\")) node = node?.kind === "folder" ? node.children[part] : undefined;
     return node;
+  }
+
+  /** A rule as qBittorrent keeps it (AutoDownloadRule::fromJsonObject and toJsonObject). */
+  function storedRule(def: Record<string, unknown>): Record<string, unknown> {
+    // the fields of before 4.6 count only without torrentParams
+    const params = (def.torrentParams as Json | undefined) ?? {
+      save_path: def.savePath,
+      category: def.assignedCategory,
+      stopped: def.addPaused,
+    };
+    const { stopped, ...rest } = params as Record<string, unknown>;
+    return {
+      enabled: true,
+      priority: 0,
+      useRegex: false,
+      mustContain: "",
+      mustNotContain: "",
+      episodeFilter: "",
+      lastMatch: "",
+      ignoreDays: 0,
+      smartFilter: false,
+      previouslyMatchedEpisodes: [],
+      ...def,
+      affectedFeeds: typeof def.affectedFeeds === "string" ? [def.affectedFeeds] : (def.affectedFeeds ?? []),
+      torrentParams: {
+        ...rest,
+        category: rest.category ?? "",
+        tags: rest.tags ?? [],
+        save_path: rest.save_path ?? "",
+        ...(typeof stopped === "boolean" ? { stopped } : {}),
+      },
+    };
   }
 
   function rssParent(path: string): { parent?: MockFolder; name: string } {
@@ -574,7 +667,9 @@ export function createMockApi(initial: MockOptions = {}) {
     new Response(body, { status, headers: { "content-type": "text/plain; charset=UTF-8" } });
 
   async function params(req: Request, url: URL): Promise<URLSearchParams & { files?: File[] }> {
-    if (req.method !== "POST") return url.searchParams;
+    // "+" becomes a space after decoding, so an escaped one is lost too (requestparser.cpp, parseRequestLine)
+    if (req.method !== "POST")
+      return new URLSearchParams([...url.searchParams].map(([key, value]) => [key, value.replaceAll("+", " ")]));
     const type = req.headers.get("content-type") ?? "";
     if (type.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -589,22 +684,33 @@ export function createMockApi(initial: MockOptions = {}) {
     return new URLSearchParams(await req.text());
   }
 
+  /** "SID" until 5.1, since 5.2 with the port of the WebUI (configure in webapplication.cpp). */
+  const cookieName = (req: Request) =>
+    older(options.webapi, "2.11.9") ? "SID" : `QBT_SID_${new URL(req.url).port || 80}`;
+
   function hasSession(req: Request): boolean {
     if (!options.auth) return true;
     const cookie = req.headers.get("cookie") ?? "";
-    return cookie.split(/;\s*/).some((c) => c === `SID=${SID}` && sessions.has(SID));
+    return cookie.split(/;\s*/).some((c) => c === `${cookieName(req)}=${SID}` && sessions.has(SID));
   }
 
   function addTorrent(p: URLSearchParams & { files?: File[] }) {
+    // A torrent that is already there fails (addTorrent_impl in sessionimpl.cpp)
+    const hashOf = (u: string) => /xt=urn:btih:([0-9a-f]{40})/i.exec(u)?.[1]?.toLowerCase();
+    const links = (p.get("urls") ?? "")
+      .split("\n")
+      .map((u) => u.trim())
+      .filter(Boolean);
+    const newLinks = links.filter((u, i) => {
+      const hash = hashOf(u);
+      return !hash || (!find(hash) && links.findIndex((l) => hashOf(l) === hash) === i);
+    });
+    const hashes = newLinks.map(hashOf);
     const names = [
-      ...(p.get("urls") ?? "")
-        .split("\n")
-        .map((u) => u.trim())
-        .filter(Boolean)
-        .map((u) => {
-          const dn = /[?&]dn=([^&]+)/.exec(u)?.[1];
-          return dn ? decodeURIComponent(dn.replaceAll("+", " ")) : (u.split("/").pop() ?? u);
-        }),
+      ...newLinks.map((u) => {
+        const dn = /[?&]dn=([^&]+)/.exec(u)?.[1];
+        return dn ? decodeURIComponent(dn.replaceAll("+", " ")) : (u.split("/").pop() ?? u);
+      }),
       ...(p.files ?? []).map((f) => f.name.replace(/\.torrent$/, "")),
     ];
     const category = p.get("category") ?? "";
@@ -616,11 +722,14 @@ export function createMockApi(initial: MockOptions = {}) {
       autoTmm || prefs.use_category_paths_in_manual_mode === true
         ? categorySavePath(category, categories, "/downloads", { subcategories: !older(options.webapi, "2.15.0") })
         : "/downloads";
-    for (const name of names) {
+    const ids: string[] = [];
+    for (const [i, name] of names.entries()) {
       addCounter++;
+      const hash = hashes[i] ?? (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40);
+      ids.push(hash);
       const stopped = p.has("stopped") ? p.get("stopped") === "true" : prefs.add_stopped_enabled === true;
       torrents.push({
-        hash: (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40),
+        hash,
         name: p.get("rename") || name,
         category,
         tags: (p.get("tags") ?? "").split(",").filter(Boolean),
@@ -665,26 +774,44 @@ export function createMockApi(initial: MockOptions = {}) {
         message: `Added new torrent. Torrent: "${name}"`,
       });
     }
-    return names.length;
+    return { ids, failed: links.length - newLinks.length };
   }
 
   async function handleApi(req: Request, url: URL, endpoint: string): Promise<Response> {
+    const origin = req.headers.get("origin");
+    if (origin && new URL(origin).host !== (req.headers.get("host") ?? url.host)) return text("Unauthorized", 401);
     if (endpoint === "auth/login") {
+      if (req.method !== "POST") return text("Method Not Allowed", 405);
       const p = await params(req, url);
-      if (p.get("username") === "admin" && p.get("password") === "adminadmin") {
-        sessions.add(SID);
-        return new Response("Ok.", {
-          headers: { "set-cookie": `SID=${SID}; HttpOnly; SameSite=Strict; path=/`, "content-type": "text/plain" },
+      // "Ok." and "Fails." with 200 until 5.1; nothing (204) and 401 since (WebAPI 2.11.8, 2.14.0)
+      const plain = older(options.webapi, "2.11.8");
+      const done = (cookie?: string) =>
+        new Response(plain ? "Ok." : null, {
+          status: plain ? 200 : 204,
+          headers: { "content-type": "text/plain", ...(cookie ? { "set-cookie": cookie } : {}) },
         });
+      if (hasSession(req)) return done();
+      if (failedLogins >= MAX_FAILED_LOGINS) {
+        return text("Your IP address has been banned after too many failed authentication attempts.", 403);
       }
-      return text("Unauthorized", 401);
+      if (p.get("username") === "admin" && p.get("password") === "adminadmin") {
+        failedLogins = 0;
+        sessions.add(SID);
+        // the state of sync/maindata belongs to the session
+        sync = { sentId: 0, sent: {}, acceptedId: 0, accepted: {} };
+        return done(`${cookieName(req)}=${SID}; HttpOnly; SameSite=Lax; path=/`);
+      }
+      failedLogins++;
+      return older(options.webapi, "2.14.0") ? text("Fails.") : text("Unauthorized", 401);
     }
     if (!hasSession(req)) return text("Forbidden", 403);
+
+    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
+    if (postOnly.has(endpoint) && req.method !== "POST") return text("Method Not Allowed", 405);
 
     const p = await params(req, url);
     const list = () => selected(p.get("hashes"));
     const ok = () => text("");
-    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
 
     switch (endpoint) {
       case "auth/logout":
@@ -703,11 +830,15 @@ export function createMockApi(initial: MockOptions = {}) {
         if (!t) return text("Not Found", 404);
         const rid = Number(p.get("rid") ?? 0);
         const state = peersOf(t);
-        const key = `${t.hash}:${rid}`;
-        const prev = rid ? peerSnapshots.get(key) : undefined;
-        const id = rid + 1;
-        peerSnapshots.set(`${t.hash}:${id}`, state);
-        if (!prev) return json({ rid: id, full_update: true, show_flags: true, peers: state });
+        const lastRid = rid > 0 ? lastPeers.rid : 0;
+        if (lastRid > 0 && lastRid === rid) acceptedPeers = lastPeers;
+        const full = lastRid === 0 || acceptedPeers.rid !== rid;
+        if (full) acceptedPeers = { rid: 0, peers: {} };
+        const prev = acceptedPeers.peers;
+        const id = lastRid + 1;
+        lastPeers = { rid: id, peers: state };
+        const show_flags = prefs.resolve_peer_countries === true;
+        if (full) return json({ rid: id, full_update: true, show_flags, peers: state });
         const changed: Json = {};
         for (const [k, v] of Object.entries(state)) {
           const d = prev[k] ? diffMap(prev[k] as Json, v) : v;
@@ -959,6 +1090,11 @@ export function createMockApi(initial: MockOptions = {}) {
         const newPath = p.get("newPath") ?? "";
         if (!t) return text("Not Found", 404);
         const folder = endpoint.endsWith("Folder");
+        // the new name must be free (torrentcontenthandler.cpp)
+        if (
+          t.files.some((f) => (folder ? f.name.startsWith(`${newPath}/`) : f.name === newPath && newPath !== oldPath))
+        )
+          return text("Already exists", 409);
         let hit = false;
         for (const f of t.files) {
           if (folder ? f.name.startsWith(`${oldPath}/`) : f.name === oldPath) {
@@ -969,8 +1105,8 @@ export function createMockApi(initial: MockOptions = {}) {
         return hit ? ok() : text("Conflict", 409);
       }
       case "torrents/fetchMetadata": {
-        // Like qBittorrent: 202 while fetching, then 200 with the file list
-        const source = p.get("source") ?? "";
+        // Like qBittorrent: decoded once more, then 202 while fetching, then 200 with the file list
+        const source = percentDecoded(p.get("source") ?? "");
         const hash = /btih:([0-9a-f]{40})/i.exec(source)?.[1]?.toLowerCase() ?? source.toLowerCase();
         const calls = (metadataRequests.get(hash) ?? 0) + 1;
         metadataRequests.set(hash, calls);
@@ -980,7 +1116,7 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       case "torrents/saveMetadata": {
         // the .torrent of a magnet link once fetchMetadata has it (saveMetadataAction)
-        const source = p.get("source") ?? "";
+        const source = percentDecoded(p.get("source") ?? "");
         const hash = /btih:([0-9a-f]{40})/i.exec(source)?.[1]?.toLowerCase();
         if (!hash) return text("Not Found", 404);
         if ((metadataRequests.get(hash) ?? 0) < 2) return text("Metadata is not yet available", 409);
@@ -1041,6 +1177,10 @@ export function createMockApi(initial: MockOptions = {}) {
         );
       case "search/start": {
         if (options.noPython) return text("Python must be installed to use the Search Engine.", 409);
+        // MAX_CONCURRENT_SEARCHES in searchjobmanager.cpp
+        if ([...searches.values()].filter((job) => !job.stopped).length >= 5) {
+          return text("Unable to create more than 5 concurrent searches.", 409);
+        }
         const wantedPlugins = (p.get("plugins") ?? "enabled").split("|");
         const engines =
           wantedPlugins[0] === "all"
@@ -1194,12 +1334,13 @@ export function createMockApi(initial: MockOptions = {}) {
       case "rss/setRule": {
         const name = p.get("ruleName") ?? "";
         if (!name) return text("Bad Request", 400);
-        rssRules[name] = JSON.parse(p.get("ruleDef") ?? "{}");
+        rssRules[name] = storedRule(JSON.parse(p.get("ruleDef") ?? "{}"));
         return ok();
       }
       case "rss/renameRule": {
+        // an unknown rule or a name that is taken changes nothing, and qBittorrent does not say so
         const rule = rssRules[p.get("ruleName") ?? ""];
-        if (!rule) return text("Conflict", 409);
+        if (!rule || rssRules[p.get("newRuleName") ?? ""]) return ok();
         delete rssRules[p.get("ruleName") ?? ""];
         rssRules[p.get("newRuleName") ?? ""] = rule;
         return ok();
@@ -1241,8 +1382,37 @@ export function createMockApi(initial: MockOptions = {}) {
         return json(prefs);
       case "app/setPreferences": {
         const changes = JSON.parse(p.get("json") ?? "{}") as Record<string, string | number | boolean>;
+        if ("web_ui_username" in changes && !/^[^:]{3,}$/.test(String(changes.web_ui_username))) {
+          return text("WebUI username must be at least 3 characters long", 400);
+        }
+        if ("web_ui_password" in changes && String(changes.web_ui_password).length < 6) {
+          return text("WebUI password must be at least 6 characters long", 400);
+        }
+        // one half of a time is ignored
+        for (const time of ["schedule_from", "schedule_to"]) {
+          if (`${time}_hour` in changes !== `${time}_min` in changes) {
+            delete changes[`${time}_hour`];
+            delete changes[`${time}_min`];
+          }
+        }
+        // a share limit is one number, -1 when it is off; the switch alone turns nothing on
+        for (const limit of ["max_ratio", "max_seeding_time", "max_inactive_seeding_time"]) {
+          if (!(limit in changes) && !(`${limit}_enabled` in changes)) continue;
+          const value = changes[`${limit}_enabled`] === false ? -1 : Number(changes[limit] ?? prefs[limit]);
+          changes[limit] = value;
+          changes[`${limit}_enabled`] = value >= 0;
+        }
+        // the random port is port 0
+        if (changes.random_port === true) changes.listen_port = 0;
+        if ("listen_port" in changes || "random_port" in changes) {
+          changes.random_port = Number(changes.listen_port ?? prefs.listen_port) === 0;
+        }
         for (const [key, value] of Object.entries(changes)) {
           if (key === "web_ui_password" || readOnlyPrefs.has(key)) continue;
+          // the hour and the minute of the schedule count only together (setPreferencesAction)
+          const other =
+            /^schedule_(from|to)_/.test(key) && key.replace(/hour$|min$/, (part) => (part === "min" ? "hour" : "min"));
+          if (other && !(other in changes)) continue;
           if (key in prefs) prefs[key] = value;
           if (key === "current_network_interface") prefs.current_interface_name = String(value);
         }
@@ -1311,33 +1481,50 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       case "torrents/addWebSeeds": {
         const t = find(p.get("hash"));
-        if (t) t.webseeds.push(...(p.get("urls") ?? "").split("|").filter(Boolean));
+        if (!t) return text("Not Found", 404);
+        const urls = (p.get("urls") ?? "").split("|").filter(Boolean).map(webSeedUrl);
+        if (urls.includes(undefined)) return text("Not a valid URL", 400);
+        t.webseeds.push(...urls.filter((u) => u !== undefined));
         return ok();
       }
       case "torrents/editWebSeed": {
         const t = find(p.get("hash"));
-        if (t) t.webseeds = t.webseeds.map((u) => (u === p.get("origUrl") ? (p.get("newUrl") ?? u) : u));
+        if (!t) return text("Not Found", 404);
+        const from = webSeedUrl(p.get("origUrl") ?? "");
+        const to = webSeedUrl(p.get("newUrl") ?? "");
+        if (!from || !to) return text("Not a valid URL", 400);
+        if (!t.webseeds.includes(from)) return text("Not an existing URL", 409);
+        t.webseeds = t.webseeds.map((u) => (u === from ? to : u));
         return ok();
       }
       case "torrents/removeWebSeeds": {
         const t = find(p.get("hash"));
-        const rm = (p.get("urls") ?? "").split("|");
-        if (t) t.webseeds = t.webseeds.filter((u) => !rm.includes(u));
+        if (!t) return text("Not Found", 404);
+        const rm = (p.get("urls") ?? "").split("|").filter(Boolean).map(webSeedUrl);
+        if (rm.includes(undefined)) return text("Not a valid URL", 400);
+        t.webseeds = t.webseeds.filter((u) => !rm.includes(u));
         return ok();
       }
       case "torrents/addPeers":
-        return ok();
+        return (p.get("peers") ?? "").split("|").some((peer) => parsePeer(peer.trim()))
+          ? ok()
+          : text("No valid peers were specified", 400);
       case "transfer/banPeers": {
-        const banned = new Set((p.get("peers") ?? "").split("|"));
-        for (const peer of banned) {
-          const ip = peer.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+        // what is not "ip:port" or "[ip]:port" is skipped without a word (PeerAddress::parse)
+        const banned = new Set((p.get("peers") ?? "").split("|").flatMap((peer) => parsePeer(peer.trim()) ?? []));
+        for (const ip of banned) {
           peerLog.push({ id: peerLog.length, timestamp: now(), ip, blocked: false, reason: "Manually banned" });
         }
-        for (const t of torrents) t.peers = t.peers.filter((x) => !banned.has(`${x.ip}:${x.port}`));
+        for (const t of torrents) t.peers = t.peers.filter((x) => !banned.has(x.ip));
         return ok();
       }
-      case "torrents/add":
-        return addTorrent(p) ? text("Ok.") : text("Fails.", 415);
+      case "torrents/add": {
+        const { ids, failed } = addTorrent(p);
+        // a text before 5.2 (addAction at release-5.1.0), then the counts (torrentscontroller.cpp)
+        if (older(options.webapi, "2.14.0")) return text(ids.length ? "Ok." : "Fails.");
+        if (!ids.length) return text("Conflict", 409);
+        return json({ success_count: ids.length, failure_count: failed, pending_count: 0, added_torrent_ids: ids });
+      }
       case "app/rotateAPIKey": {
         // qbt_ and 28 signs (src/base/utils/apikey.cpp)
         const signs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -1384,12 +1571,10 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "log/main": {
-        const last = Number(p.get("last_known_id") ?? -1);
-        return json(logMessages.filter((msg) => msg.id > (Number.isNaN(last) ? -1 : last)));
+        return json(logAfter(logMessages, p.get("last_known_id")));
       }
       case "log/peers": {
-        const last = Number(p.get("last_known_id") ?? -1);
-        return json(peerLog.filter((peer) => peer.id > (Number.isNaN(last) ? -1 : last)));
+        return json(logAfter(peerLog, p.get("last_known_id")));
       }
       case "torrentcreator/addTask": {
         if (!p.get("sourcePath")) return text("Missing required parameters", 400);

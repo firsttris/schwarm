@@ -41,3 +41,25 @@ test("add dialog shows the metadata and lets choose files", async ({ page }) => 
   await sheet.getByRole("tab", { name: "Dateien" }).click();
   await expect(sheet.getByText("3 von 4 Dateien")).toBeVisible();
 });
+
+test("renumbers files although the next one still has the name", async ({ page }) => {
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Sintel (2010) 4K Open Movie", exact: true }).click();
+  const sheet = page.getByTestId("details-sheet");
+  await sheet.getByRole("tab", { name: "Dateien" }).click();
+  const dialog = page.getByTestId("rename-files-dialog");
+  const rename = async (search: string, from: string) => {
+    await sheet.getByRole("button", { name: "Umbenennen …" }).click();
+    await dialog.getByLabel("Regulärer Ausdruck").check();
+    await dialog.getByLabel("Suchen nach").fill(search);
+    await dialog.getByLabel("Ersetzen durch").fill("Teil $d.srt");
+    await dialog.getByRole("spinbutton").fill(from);
+    await dialog.getByRole("button", { name: "3 umbenennen" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await rename("Sintel\\.\\w\\w\\.srt", "2");
+  await expect(sheet.getByText("Teil 4.srt")).toBeVisible();
+  await rename("Teil \\d\\.srt", "1");
+  await expect(sheet.getByText("Teil 1.srt")).toBeVisible();
+  await expect(sheet.getByText("Teil 4.srt")).toHaveCount(0);
+});

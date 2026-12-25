@@ -1232,6 +1232,20 @@ export const preferenceFields: PreferenceField[] = [
     original: "Confirm torrent recheck",
   },
   {
+    key: "confirm_remove_all_tags",
+    section: "advanced",
+    type: "bool",
+    label: m.pref_confirm_remove_all_tags,
+    original: "Confirm removal of all tags",
+  },
+  {
+    key: "confirm_remove_tracker_from_all_torrents",
+    section: "advanced",
+    type: "bool",
+    label: m.pref_confirm_remove_tracker_from_all_torrents,
+    original: "Confirm removal of tracker from all torrents",
+  },
+  {
     key: "recheck_completed_torrents",
     section: "advanced",
     type: "bool",

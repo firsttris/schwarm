@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mergeMaindata, mergePeers } from "./maindata";
-import type { MaindataResponse } from "./schemas";
+import { mergeMaindata, mergePeers, peerAddress } from "./maindata";
+import { type MaindataResponse, maindataResponseSchema, propertiesSchema, torrentPeersResponseSchema } from "./schemas";
 
 const full: MaindataResponse = {
   rid: 1,
@@ -70,5 +70,51 @@ describe("mergePeers", () => {
     expect(p2.showFlags).toBe(true);
     const p3 = mergePeers(p2, { rid: 3, peers_removed: ["1.2.3.4:1"] });
     expect(Object.keys(p3.peers)).toEqual(["5.6.7.8:2"]);
+  });
+});
+
+describe("odd values from qBittorrent", () => {
+  const read = (res: object) => maindataResponseSchema.parse({ rid: 1, ...res });
+
+  it("reads null as an infinite ratio or popularity", () => {
+    const s = mergeMaindata(undefined, read({ torrents: { a: { name: "A", popularity: null, ratio: 2 } } }));
+    expect(s.torrents.a).toMatchObject({ name: "A", popularity: -1, ratio: 2 });
+    expect(propertiesSchema.parse({ popularity: null, share_ratio: null })).toEqual({
+      popularity: -1,
+      share_ratio: -1,
+    });
+  });
+
+  it("leaves out a single unreadable field and keeps the list", () => {
+    const s1 = mergeMaindata(
+      undefined,
+      read({
+        full_update: true,
+        torrents: { a: { name: "A", size: "huge", future: [1] }, b: { name: "B", size: 5 } },
+        categories: { c: { name: "c", savePath: "/c", ratio_limit: null } },
+        server_state: { dl_info_speed: 7, dht_nodes: null },
+      }),
+    );
+    expect(s1.torrents.a).toMatchObject({ name: "A", size: 0, tags: "", future: [1] });
+    expect(s1.torrents.b?.size).toBe(5);
+    expect(s1.categories.c?.savePath).toBe("/c");
+    expect(s1.serverState).toEqual({ dl_info_speed: 7 });
+    // later, the last good value stays
+    const s2 = mergeMaindata(s1, read({ rid: 2, torrents: { b: { size: null, name: "B2" } } }));
+    expect(s2.torrents.b).toMatchObject({ name: "B2", size: 5 });
+  });
+
+  it("reads peers without countries and I2P peers", () => {
+    const res = torrentPeersResponseSchema.parse({
+      rid: 1,
+      full_update: true,
+      show_flags: false,
+      peers: {
+        "1.2.3.4:5": { ip: "1.2.3.4", port: 5, country: null, country_code: null },
+        "abc.b32.i2p": { i2p_dest: "abc.b32.i2p", client: "x" },
+      },
+    });
+    expect(Object.values(mergePeers(undefined, res).peers).map(peerAddress)).toEqual(["1.2.3.4:5", "abc.b32.i2p"]);
+    expect(peerAddress({ ip: "2001:db8::1", port: 6881 })).toBe("[2001:db8::1]:6881");
   });
 });

@@ -155,3 +155,26 @@ test("phone: statistics and the system page @phone", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Statistik" })).toBeVisible();
   await expect(page.getByTestId("statistics").getByRole("region", { name: "Insgesamt" })).toContainText("2,81 TB");
 });
+
+test("cookies: a failed save keeps what was typed", async ({ page }) => {
+  await page.route("**/app/setCookies", (r) => r.fulfill({ status: 500, body: "nope" }));
+  await page.goto("./#/settings?section=cookies");
+  const cookies = page.getByTestId("cookie-list").getByRole("group");
+  await expect(cookies).toHaveCount(1);
+  await page.getByRole("button", { name: "Cookie hinzufügen" }).click();
+  await cookies.nth(1).getByLabel("Name").fill("sid");
+  await cookies.nth(1).getByLabel("Domain").fill("example.org");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("nope")).toBeVisible();
+  await expect(cookies.nth(1).getByLabel("Name")).toHaveValue("sid");
+});
+
+test("cookies that did not load can't be replaced", async ({ page }) => {
+  await page.route("**/app/cookies", (r) => r.fulfill({ status: 500, body: "nope" }));
+  await page.goto("./#/settings?section=cookies");
+  await expect(page.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Cookie hinzufügen" })).toHaveCount(0);
+  await page.unroute("**/app/cookies");
+  await page.getByRole("button", { name: "Erneut versuchen" }).click();
+  await expect(page.getByTestId("cookie-list").getByRole("group")).toHaveCount(1);
+});

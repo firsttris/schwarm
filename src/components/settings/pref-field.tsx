@@ -38,25 +38,33 @@ function unitText(unit: string | undefined): string {
 const mono = (f: PreferenceField) =>
   f.unit === "path" || f.unit === "command" || f.unit === "url" || f.type === "lines";
 
-/** A number field that keeps what is being typed and reports only valid numbers. */
+/** A number field. It reports a number, or the text itself while that is none (it then can't be saved). */
 function NumberInput({
   f,
   value,
   onChange,
   disabled,
+  invalid,
   id,
 }: {
   f: PreferenceField;
   value: unknown;
-  onChange: (v: number) => void;
+  onChange: (v: number | string) => void;
   disabled?: boolean;
+  invalid?: boolean;
   id: string;
 }) {
   const mbps = f.unit === "bytes/s";
-  const shown = mbps ? formatMbps(Number(value ?? 0)) : value === undefined ? "" : String(value);
+  const parse = (typed: string): number | string => {
+    // an empty speed field means unlimited (0)
+    const n = mbps ? parseMbps(typed) : typed.trim() === "" ? Number.NaN : Number(typed.replace(",", "."));
+    return Number.isNaN(n) ? typed : n;
+  };
+  const shown = mbps && typeof value !== "string" ? formatMbps(Number(value ?? 0)) : String(value ?? "");
   const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const parsed = mbps ? parseMbps(text) : text.trim() === "" ? Number.NaN : Number(text.replace(",", "."));
+  // a value from outside replaces the text, but not one that only is written differently ("2.", "1.234")
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the value changes
+  useEffect(() => setText((typed) => (parse(typed) === value ? typed : shown)), [value, shown]);
   const unit = unitText(f.unit);
   return (
     <div className="relative w-full max-w-60">
@@ -66,13 +74,11 @@ function NumberInput({
         value={text}
         disabled={disabled}
         placeholder={mbps ? m.limit_unlimited() : undefined}
-        aria-invalid={Number.isNaN(parsed)}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-problem` : undefined}
         onChange={(e) => {
           setText(e.target.value);
-          const next = mbps ? parseMbps(e.target.value) : Number(e.target.value.replace(",", "."));
-          const empty = e.target.value.trim() === "";
-          // an empty speed field means unlimited (0); elsewhere wait for a number
-          if (mbps ? !Number.isNaN(next) : !empty && !Number.isNaN(next)) onChange(next);
+          onChange(parse(e.target.value));
         }}
         className={cn("tabular-nums", unit && "pr-14")}
       />
@@ -85,18 +91,29 @@ function NumberInput({
   );
 }
 
-/** Monitored folders: path → 0 (into the folder itself), 1 (default folder) or another path. */
+type ScanRow = [string, number | string];
+
+/**
+ * Monitored folders: path → 0 (into the folder itself), 1 (default folder) or another path.
+ * While a path is empty or there twice it reports the rows, which can't be saved: as an object
+ * one of them would be gone.
+ */
 function ScanDirs({
   value,
   onChange,
   disabled,
 }: {
   value: unknown;
-  onChange: (v: Record<string, number | string>) => void;
+  onChange: (v: Record<string, number | string> | ScanRow[]) => void;
   disabled?: boolean;
 }) {
-  const entries = Object.entries((value as Record<string, number | string>) ?? {});
-  const update = (list: [string, number | string][]) => onChange(Object.fromEntries(list.filter(([p]) => p.trim())));
+  const entries: ScanRow[] = Array.isArray(value)
+    ? value
+    : Object.entries((value as Record<string, number | string>) ?? {});
+  const update = (list: ScanRow[]) => {
+    const paths = new Set(list.map(([path]) => path.trim()).filter(Boolean));
+    onChange(paths.size === list.length ? Object.fromEntries(list) : list);
+  };
   return (
     <div className="flex w-full flex-col gap-2">
       {entries.map(([path, target], i) => (
@@ -105,6 +122,7 @@ function ScanDirs({
             aria-label={m.pref_scan_folder()}
             className="font-mono text-[13px]"
             value={path}
+            placeholder="/watch"
             disabled={disabled}
             onChange={(e) => update(entries.map((x, j) => (j === i ? [e.target.value, x[1]] : x)))}
           />
@@ -149,7 +167,7 @@ function ScanDirs({
         size="sm"
         className="self-start"
         disabled={disabled}
-        onClick={() => update([...entries, ["/watch", 0]])}
+        onClick={() => update([...entries, ["", 0]])}
       >
         <PlusIcon /> {m.pref_scan_add()}
       </Button>
@@ -235,6 +253,8 @@ export interface FieldProps {
   readValue?: (key: string) => unknown;
   disabled?: boolean;
   description?: ReactNode;
+  /** Why the value can't be saved. */
+  problem?: string;
   /** Replaces the control drawn from the field's type (API key). */
   control?: ReactNode;
   /** "row": label left, control right (Alle Optionen); "stack": label above (sections). */
@@ -254,6 +274,7 @@ export function PrefField({
   readValue,
   disabled,
   description,
+  problem,
   control: own,
   layout = "stack",
 }: FieldProps) {
@@ -287,7 +308,7 @@ export function PrefField({
   let control: ReactNode;
   switch (f.type) {
     case "number":
-      control = <NumberInput f={f} id={id} value={value} onChange={onChange} disabled={locked} />;
+      control = <NumberInput f={f} id={id} value={value} onChange={onChange} disabled={locked} invalid={!!problem} />;
       break;
     case "enum":
       control = (
@@ -326,6 +347,8 @@ export function PrefField({
           placeholder={m.pref_password_unchanged()}
           onChange={(e) => onChange(e.target.value)}
           disabled={locked}
+          aria-invalid={!!problem}
+          aria-describedby={problem ? `${id}-problem` : undefined}
           className="max-w-72"
         />
       );
@@ -355,6 +378,8 @@ export function PrefField({
           onChange={(e) => onChange(e.target.value)}
           disabled={locked}
           readOnly={f.readOnly}
+          aria-invalid={!!problem}
+          aria-describedby={problem ? `${id}-problem` : undefined}
           path={f.unit === "path" && !f.readOnly}
           className={cn(mono(f) && "font-mono text-[13px]")}
         />
@@ -362,6 +387,12 @@ export function PrefField({
   }
 
   if (own) control = own;
+  // beside the control, never around it: that would mount it again and lose the focus
+  const note = problem && (
+    <span id={`${id}-problem`} className="w-full text-destructive text-sm">
+      {problem}
+    </span>
+  );
 
   if (layout === "row") {
     return (
@@ -373,7 +404,10 @@ export function PrefField({
           {label}
           {desc}
         </div>
-        <div className="flex min-w-0 items-center">{control}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-y-1.5">
+          {control}
+          {note}
+        </div>
       </div>
     );
   }
@@ -381,6 +415,7 @@ export function PrefField({
     <div className="flex flex-col gap-2" data-pref={f.key}>
       {label}
       {control}
+      {note}
       {desc}
     </div>
   );

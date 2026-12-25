@@ -26,7 +26,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Status filters (all, downloading, seeding, completed, running, stopped, active, inactive, stalled, stalled up/down, checking, moving, errored) | Sidebar: the five common ones, the rest under "Mehr" | 1 |
 | Categories with subcategories | Sidebar, indented | 1 |
 | Tags and trackers as filters | Sidebar groups | 1 |
-| Filter by name, save path, info hash, regex | Filter field with options; on the phone a search field. The sorting stays in the browser, filters last until a reload | 1 |
+| Filter by name, save path, info hash, regex, excluded words (`-word`) | Filter field with options; on the phone a search field. The sorting stays in the browser, filters last until a reload | 1 |
 | 36 columns, selectable and sortable | 6 default columns, "Ansicht" column menu; phone: sort menu. One scrolling, virtualised list without pages | 1 |
 
 ## Torrent details
@@ -37,7 +37,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | General: ~30 fields (sizes, time active, wasted, connections, created by/on, hashes, comment …) | Tab "Übersicht": key figures, the rest collapsible | 1 |
 | Pieces bar | Tab "Übersicht" below the key figures | 1 |
 | Bar of how many peers have each piece (`torrents/pieceAvailability`, 5.2 or newer) | Below the pieces bar while a torrent loads | 8 |
-| Content: file tree, priority (do not download, normal, high, maximum), rename, filter | Tab "Dateien" | 1 |
+| Content: file tree, priority (do not download, normal, high, maximum), rename, filter (all files and folders then mean the files it found) | Tab "Dateien" | 1 |
 | Download a finished file (`torrents/downloadFile`, 5.3) | Tab "Dateien": download icon at finished files | 7 |
 | Peers: country, client, flags, progress, speed, relevance; add, ban, copy IP:port | Tab "Peers" | 1 |
 | Trackers: status, tier, seeds/peers, message; add, edit, remove, copy, reannounce | Tab "Tracker" | 1 |
@@ -47,12 +47,12 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
-| .torrent files, links (several; magnet, HTTP, info hash) | Dialog, drag & drop anywhere | 1 |
+| .torrent files, links (several; magnet, HTTP, info hash) | Dialog, drag & drop anywhere, also into the open dialog; says how many were not added | 1 |
 | Category, save path, start | Dialog, visible; the folder of the category is sent when qBittorrent does not manage it itself; "Sofort starten" follows `add_stopped_enabled` | 1 |
 | Free space at the save path (`app/getFreeSpaceAtPath`) | Below "Speichern in", a warning when the torrent does not fit | 7 |
 | Save the .torrent of a magnet link (`torrents/saveMetadata`) | Download icon in the preview once the metadata is in | 7 |
 | Path suggestions (`app/getDirectoryContent`, pathAutofill.js) | Every path field (add dialog, location, categories, RSS rules, settings, torrent creator): folders of the typed folder | 7 |
-| Tags, rename, incomplete path, management mode, content layout, stop condition, add to top of queue, skip hash check, limits, first/last piece | Dialog → "Weitere Optionen" | 1 |
+| Tags, rename, incomplete path, management mode, content layout, stop condition, add to top of queue, skip hash check, limits, first/last piece | Dialog → "Weitere Optionen": shows qBittorrent's own options until changed | 1 |
 | Choose files before start (after metadata) | Dialog, second step with the file tree of the "Dateien" tab | 2 |
 
 ## Other areas
@@ -61,7 +61,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 |---|---|---|
 | Search: start/stop, filter results (size, seeds), download, open description | Page "Suche": category, sources to search (all enabled plugins or a choice, kept in the browser), filter by source, min. seeds, max. size, sorting; "Laden" opens the add dialog with the plugin as downloader | 3 |
 | Search plugins: install (URL or path), update, enable, uninstall | Settings → "Suche & RSS" | 3 |
-| RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
+| RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list, with a menu for the chosen feed or folder), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
 | Refresh interval of one feed (`rss/setFeedRefreshInterval`) | Menu of the feed → "Wie oft aktualisieren …" | 8 |
 | RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
 | Category options: folder for unfinished downloads, share limits | "Weitere Optionen" when editing a category (`downloadPathEnabled`/`downloadPath`, `ratioLimit` … of `torrents/editCategory`) | 8 |
@@ -82,7 +82,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
 | Behaviour, downloads, connection, speed, BitTorrent, RSS, WebUI, advanced | Simple sections with plain texts for the common options: "Downloads" (folders, folder per category, incomplete folder, .torrent files), "Tempo" (limits, alternative limits, scheduler), "Seeding" (ratio/time limits, queue), "Verbindung", "Suche & RSS"; changes collect in a save bar and go out in one `app/setPreferences` | 5 |
-| Every option | "Alle Optionen": searchable (German, English, key) list from `src/lib/preferences/fields.ts`, a table covering all 240 keys of `app/preferences` / `app/setPreferences` in 5.3.0 (checked against `dev/qbt-preference-keys.json`) | 5 |
+| Every option | "Alle Optionen": searchable (German, English, key) list from `src/lib/preferences/fields.ts`, a table covering all 242 keys of `app/preferences` / `app/setPreferences` in 5.3.0 (checked against `dev/qbt-preference-keys.json`) | 5 |
 | Network interface, listening port | Locked with a note when the interface looks like a VPN (`tun`, `wg`, …), "Trotzdem ändern" unlocks; interfaces and addresses from `app/networkInterfaceList` / `app/networkInterfaceAddressList` | 5 |
 | WebUI API key: generate, rotate, delete (`app/rotateAPIKey`, `app/deleteAPIKey`) | Settings → "System" and "Alle Optionen": shown masked, copy, each change after a confirmation | 7 |
 | Test email for the mail notification (`app/sendTestEmail`) | "Alle Optionen" at "E-Mail, wenn ein Download fertig ist"; only with saved mail settings | 7 |

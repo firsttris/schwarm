@@ -18,7 +18,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { FileNode } from "@/lib/file-tree";
-import { type AppliesTo, computeRenames, defaultRenameOptions, type RenameOptions, renameProblems } from "@/lib/rename";
+import {
+  type AppliesTo,
+  applyRenameSteps,
+  computeRenames,
+  defaultRenameOptions,
+  type Rename,
+  type RenameOptions,
+  renameProblems,
+  renameSteps,
+} from "@/lib/rename";
 import { m } from "@/paraglide/messages.js";
 
 function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -33,14 +42,18 @@ function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: b
   );
 }
 
-/** Renames in the order given, deepest first, one request at a time; stops at the first error. */
-async function applyRenames(hash: string, renames: { path: string; newPath: string; isDir: boolean }[]) {
-  let done = 0;
-  for (const r of [...renames].reverse()) {
-    await (r.isDir ? api.renameFolder(hash, r.path, r.newPath) : api.renameFile(hash, r.path, r.newPath));
-    done++;
-  }
-  return done;
+const PAUSE = 250;
+const PATIENCE = 30_000;
+
+function applyRenames(hash: string, renames: Rename[], existing: string[]) {
+  return applyRenameSteps(renameSteps(renames, existing), {
+    rename: (r) => (r.isDir ? api.renameFolder(hash, r.path, r.newPath) : api.renameFile(hash, r.path, r.newPath)),
+    fileNames: async () => (await api.files(hash)).map((f) => f.name.replaceAll("\\", "/")),
+    pause: (attempt) => {
+      if (attempt * PAUSE > PATIENCE) throw new Error(m.rename_slow());
+      return new Promise((resolve) => setTimeout(resolve, PAUSE));
+    },
+  });
 }
 
 /**
@@ -77,18 +90,16 @@ export function RenameFilesDialog({
     [nodes, o],
   );
   const renames = result.ok ? result.renames : [];
-  const problems = renameProblems(
-    renames,
-    nodes.map((n) => n.path),
-  );
+  const paths = nodes.map((n) => n.path);
+  const problems = renameProblems(renames, paths);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!renames.length || problems.size) return;
     setBusy(true);
     try {
-      const done = await applyRenames(hash, renames);
-      toast.success(m.toast_files_renamed({ n: done }));
+      await applyRenames(hash, renames, paths);
+      toast.success(m.toast_files_renamed({ n: renames.length }));
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) authState.set(true);

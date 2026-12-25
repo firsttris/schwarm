@@ -1,7 +1,7 @@
 import type { Table } from "@tanstack/react-table";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { CheckIcon, ListChecksIcon } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { Torrent } from "@/api/schemas";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Progress } from "@/components/ui/progress";
@@ -9,6 +9,7 @@ import { formatBytes, formatEta, formatPercent, formatRatio, formatSpeed, percen
 import { kindLabel } from "@/lib/labels";
 import { statusKind } from "@/lib/torrents";
 import { cn } from "@/lib/utils";
+import { rangeWith } from "@/lib/virtual";
 import { m } from "@/paraglide/messages.js";
 import { NotLoaded } from "../connection";
 import { mainSpeed } from "./columns";
@@ -53,11 +54,15 @@ export function PhoneList({
   onOpen: (hash: string) => void;
 }) {
   const rows = table.getRowModel().rows;
+  /** The torrent whose menu was opened last: it stays when sorting moves it out of sight. */
+  const [pinned, setPinned] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const virtualizer = useWindowVirtualizer({
     count: rows.length,
     estimateSize: () => 89,
     overscan: 8,
+    getItemKey: (i) => rows[i]?.id ?? i,
+    rangeExtractor: (range) => rangeWith(range, pinned ? rows.findIndex((r) => r.id === pinned) : -1),
     scrollMargin: listRef.current?.offsetTop ?? 0,
   });
   const items = virtualizer.getVirtualItems();
@@ -83,7 +88,7 @@ export function PhoneList({
         const checked = selecting && row.getIsSelected();
         const line = statusLine(t);
         return (
-          <ContextMenu key={t.hash}>
+          <ContextMenu key={t.hash} onOpenChange={(open) => open && setPinned(t.hash)}>
             <ContextMenuTrigger asChild>
               <button
                 type="button"

@@ -69,18 +69,24 @@ bun run e2e
   to the components, to keep when updating one: texts through Paraglide (dialog, sheet, sidebar,
   breadcrumb), a dash for an indeterminate checkbox, the icon gap of `ContextMenuSubTrigger`.
 - Code splitting: what the first screen (the torrent list) does not need is loaded on first use
-  with `lazyNamed` and `<WhenUsed>` from `src/lib/lazy.tsx` (details, dialogs); routes are split by
+  with `lazyNamed` and `<WhenUsed>` from `src/lib/lazy.tsx` (details, dialogs; `onClose` for what
+  opens over the page, so a part that fails is closed with a message instead of breaking the app;
+  `src/lib/update.ts` reloads after an update of Schwarm when nothing was typed); routes are split by
   the router plugin; React, TanStack, Radix and the other libraries get their own chunks
   (`vite.config.ts`). Zod is used as `zod/mini`.
 - `bun run dev` starts Vite and the mock API; E2E tests build and serve `dist/public` from the mock
   like qBittorrent does (no SPA fallback). `MOCK_AUTH=1` asks for a login (admin / adminadmin).
+  `e2e/site.ts` gives a test its own server, to update Schwarm or take qBittorrent away.
+- Login: `authState` in `src/api/queries.ts` says why the login screen is there. When a session ends
+  by itself the app stays mounted but hidden under it, so nothing typed is lost; a logout unmounts
+  it and resets every `createMemoryStore`.
 - qBittorrent's settings: `src/lib/preferences/fields.ts` is one table of every key of
   `app/preferences` (type, section, label, unit, options); its test compares it with
   `dev/qbt-preference-keys.json` (taken from `appcontroller.cpp`). A new qBittorrent version: update
   that list, then the table and the mock's `dev/preferences-fixture.ts`.
 - Docker mod (`docker/`, `docker/README.md` is the Docker Hub page): `FROM scratch` with Schwarm in
   `/schwarm` and an s6 init script for `linuxserver/qbittorrent`; `docker/test-mod.sh` starts it on
-  the real image (CI job `docker-mod`). In this sandbox the build needs the proxy CA; CI does not.
+  the real image, `docker/test-init.sh` tests the init script alone (both in the CI job `docker-mod`). In this sandbox the build needs the proxy CA; CI does not.
 - Older qBittorrent: `src/lib/features.ts` says which WebAPI version brought what; use
   `useFeatures()` for anything newer than 5.0. The mock plays an older one with
   `resetMock(page, { webapi: "2.11.2" })` (`e2e/versions.spec.ts`).

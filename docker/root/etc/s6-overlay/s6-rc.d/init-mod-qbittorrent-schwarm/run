@@ -13,6 +13,59 @@ ROOT=/schwarm
 
 echo "**** Schwarm $(cat "${ROOT}/version.txt" 2>/dev/null) in ${ROOT} ****"
 
+# The config with Schwarm as the alternative WebUI
+with_schwarm() {
+    awk -v root="${ROOT}" '
+        function keys() { print "AlternativeUIEnabled=true"; print "RootFolder=" root; done = 1 }
+        /^\[/ {
+            if (inside && !done) keys()
+            inside = ($0 == "[WebUI]")
+            print
+            next
+        }
+        /^WebUI\\(AlternativeUIEnabled|RootFolder)=/ { next }
+        inside && /^(AlternativeUIEnabled|RootFolder)=/ { next }
+        { print }
+        END {
+            if (!done) {
+                if (!inside) print "\n[WebUI]"
+                keys()
+            }
+        }
+    ' "$1"
+}
+
+# Whether the config is the beginning of what comes in, so writing it was cut off (a crash can leave
+# zeros at its end)
+cut_off() {
+    head -c "$(tr -d '\0' < "${CONF}" | wc -c)" | cmp -s - <(tr -d '\0' < "${CONF}")
+}
+
+if [[ -f "${CONF}" ]]; then
+    # A link (e.g. into another volume) stays one: its target is changed
+    CONF=$(readlink -f "${CONF}")
+    NEW="${CONF}.schwarm"
+    BACKUP="${CONF}.schwarm-backup"
+
+    # An earlier start was cut off while it wrote into the file itself (below)
+    if [[ -f "${BACKUP}" ]]; then
+        if with_schwarm "${BACKUP}" | cut_off || cut_off < "${BACKUP}"; then
+            echo "**** ${CONF}: restoring the copy from before an interrupted start ****"
+            if ! { cat "${BACKUP}" > "${CONF}" && cmp -s "${BACKUP}" "${CONF}"; }; then
+                echo "**** That failed. Your settings are in ${BACKUP} ****"
+                exit 0
+            fi
+            rm -f "${BACKUP}"
+        else
+            # changed since, by hand or by qBittorrent: those settings are newer
+            OLD="${BACKUP}-$(date +%s)"
+            mv "${BACKUP}" "${OLD}" || exit 0
+            echo "**** ${CONF} was changed since an interrupted start and stays. The copy from before is ${OLD} ****"
+        fi
+    fi
+    rm -f "${NEW}" "${BACKUP}.new"
+fi
+
 if [[ ! -f "${ROOT}/public/index.html" ]]; then
     echo "**** ${ROOT}/public/index.html missing: leaving the WebUI setting as it is ****"
     exit 0
@@ -28,30 +81,47 @@ if [[ ! -f "${CONF}" ]]; then
     exit 0
 fi
 
-awk -v root="${ROOT}" '
-    function keys() { print "AlternativeUIEnabled=true"; print "RootFolder=" root; done = 1 }
-    /^\[/ {
-        if (inside && !done) keys()
-        inside = ($0 == "[WebUI]")
-        print
-        next
-    }
-    /^WebUI\\(AlternativeUIEnabled|RootFolder)=/ { next }
-    inside && /^(AlternativeUIEnabled|RootFolder)=/ { next }
-    { print }
-    END {
-        if (!done) {
-            if (!inside) print "\n[WebUI]"
-            keys()
-        }
-    }
-' "${CONF}" > "${CONF}.schwarm"
-
-if cmp -s "${CONF}" "${CONF}.schwarm"; then
-    rm "${CONF}.schwarm"
-else
-    # keep owner and mode of the file
-    cat "${CONF}.schwarm" > "${CONF}"
-    rm "${CONF}.schwarm"
-    echo "**** Alternative WebUI set to ${ROOT} ****"
+# Already set: nothing to write, whatever the state of the disk
+if awk -v root="${ROOT}" '
+    /^\[/ { inside = ($0 == "[WebUI]") }
+    /^WebUI\\(AlternativeUIEnabled|RootFolder)=/ { old = 1 }
+    inside && /^AlternativeUIEnabled=/ { on = ($0 == "AlternativeUIEnabled=true"); n++ }
+    inside && /^RootFolder=/ { path = ($0 == "RootFolder=" root); n++ }
+    END { exit !(on && path && n == 2 && !old) }
+' "${CONF}"; then
+    exit 0
 fi
+
+give_up() {
+    rm -f "${NEW}" "${BACKUP}.new"
+    echo "**** $1: ${CONF} stays as it is, set the alternative WebUI to ${ROOT} by hand ****"
+    exit 0
+}
+
+# The config holds everything the user has set, so it is only replaced by a file that is whole:
+# written beside it (cp -p for owner and mode), compared, then renamed over it in one step.
+cp -p "${CONF}" "${NEW}" || give_up "No copy possible (disk full?)"
+with_schwarm "${CONF}" > "${NEW}" || give_up "Not written completely (disk full?)"
+with_schwarm "${CONF}" | cmp -s - "${NEW}" || give_up "Not written completely (disk full?)"
+sync "${NEW}" 2>/dev/null || true
+
+if ! mv -f "${NEW}" "${CONF}" 2>/dev/null; then
+    # A file that is mounted by itself can't be replaced, only written to. A backup, itself made in
+    # one step, brings the settings back when that fails, now or at the next start.
+    { cp -p "${CONF}" "${BACKUP}.new" && cmp -s "${CONF}" "${BACKUP}.new" &&
+        { sync "${BACKUP}.new" 2>/dev/null || true; } && mv -f "${BACKUP}.new" "${BACKUP}"; } ||
+        give_up "No backup possible (disk full?)"
+    sync "${BACKUP}" 2>/dev/null || true
+    if ! { cat "${NEW}" > "${CONF}" && cmp -s "${NEW}" "${CONF}"; }; then
+        if cat "${BACKUP}" > "${CONF}" && cmp -s "${BACKUP}" "${CONF}"; then
+            rm -f "${BACKUP}"
+            give_up "Not written completely (disk full?)"
+        fi
+        rm -f "${NEW}"
+        echo "**** ${CONF} could not be written. Your settings are in ${BACKUP} ****"
+        exit 0
+    fi
+    sync "${CONF}" 2>/dev/null || true
+    rm -f "${NEW}" "${BACKUP}"
+fi
+echo "**** Alternative WebUI set to ${ROOT} ****"

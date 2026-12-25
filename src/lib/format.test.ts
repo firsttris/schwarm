@@ -18,6 +18,9 @@ describe("format", () => {
     expect(formatBytes(4.453e9, "de")).toBe("4,45 GB");
     expect(formatBytes(820e3, "de")).toBe("820 KB");
     expect(formatBytes(0, "de")).toBe("0 B");
+    expect(formatBytes(999_400, "de")).toBe("999 KB");
+    expect(formatBytes(999_600, "de")).toBe("1 MB");
+    expect(formatBytes(2e18, "de")).toBe("2.000 PB");
     expect(formatSpeed(18.4e6, "en")).toBe("18.4 MB/s");
   });
 
@@ -39,6 +42,9 @@ describe("format", () => {
     expect(formatDuration(2 * 3600 + 5 * 60, "de")).toBe("2 Std 5 Min");
     expect(formatDuration(3 * 86400 + 4 * 3600, "en")).toBe("3 d 4 h");
     expect(formatDuration(86400, "de")).toBe("1 Tag");
+    // longer than qBittorrent's "infinite" ETA of 100 days
+    expect(formatDuration(200 * 86400, "de")).toMatch(/^200 /);
+    expect(formatDuration(-1, "de")).toBe("∞");
     expect(formatEta(MAX_ETA, "de")).toBe("–");
     expect(formatEta(0, "de")).toBe("–");
   });

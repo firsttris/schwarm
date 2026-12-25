@@ -1,4 +1,4 @@
-import { expect, serverTorrent, test } from "./fixtures";
+import { expect, manyFiles, manyTorrents, serverTorrent, test } from "./fixtures";
 
 test("phone: list, status tabs and full-screen details @phone", async ({ page }) => {
   await page.goto("./#/torrents");
@@ -84,4 +84,44 @@ test("phone: long press opens the actions @phone", async ({ page }) => {
   const item = page.getByTestId("phone-row").filter({ hasText: "debian" });
   await item.dispatchEvent("contextmenu");
   await expect(page.getByRole("menuitem", { name: "Stoppen" })).toBeVisible();
+});
+
+test("phone: selecting all takes only what the filter shows @phone", async ({ page }) => {
+  await page.goto("./#/torrents");
+  const rows = page.getByTestId("phone-row");
+  await page.getByRole("button", { name: "Sortieren und auswählen" }).click();
+  await page.getByRole("menuitem", { name: /auswählen/ }).click();
+  await rows.filter({ hasText: "Big Buck Bunny" }).click();
+  await page.getByTestId("phone-filter").fill("ubuntu");
+  await expect(rows).toHaveCount(1);
+  const bar = page.getByTestId("selection-bar");
+  await expect(bar).toContainText("0 ausgewählt");
+  await bar.getByRole("button", { name: "Alle auswählen" }).click();
+  await expect(bar).toContainText("1 ausgewählt");
+});
+
+test("phone: the actions stay open when the torrent moves out of sight @phone", async ({ page }) => {
+  const list = await manyTorrents(page, 300);
+  await page.goto("./#/torrents");
+  const rows = page.getByTestId("phone-row");
+  await page.getByRole("button", { name: "Sortieren und auswählen" }).click();
+  await page.getByRole("menuitemradio", { name: "Tempo" }).click();
+  await expect(rows.first()).toContainText("Torrent 299");
+  await rows.first().dispatchEvent("contextmenu");
+  await expect(page.getByRole("menu")).toContainText("Torrent 299");
+  list.change({ 299: { dlspeed: 0 } });
+  await expect(rows.first()).toContainText("Torrent 298");
+  await expect(page.getByRole("menu")).toContainText("Torrent 299");
+});
+
+test("phone: a long file list scrolls with the details @phone", async ({ page }) => {
+  await page.route("**/torrents/files*", (route) => route.fulfill({ json: manyFiles(2000) }));
+  await page.goto("./#/torrents");
+  await page.getByTestId("phone-row").filter({ hasText: "ubuntu" }).click();
+  const details = page.getByRole("dialog", { name: /ubuntu/ });
+  await details.getByRole("tab", { name: "Dateien" }).click();
+  await expect(details.getByText("img_0000.jpg")).toBeVisible();
+  expect(await details.getByRole("listitem").count()).toBeLessThan(60);
+  await details.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await expect(details.getByText("img_1999.jpg")).toBeInViewport();
 });

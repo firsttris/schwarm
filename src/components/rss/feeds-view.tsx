@@ -11,7 +11,7 @@ import {
   RefreshCwIcon,
   RssIcon,
 } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { useRunAction } from "@/api/queries";
@@ -34,7 +34,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openAddDialog } from "@/lib/add-dialog";
@@ -57,6 +65,10 @@ import { rssItemsKey, useRssItems } from "./rss-query";
 
 const ALL = "\u0000all";
 const ROOT = "\u0000root";
+
+/** Menu buttons that show on hover, and always where nothing can hover (touch). */
+const onHover =
+  "opacity-0 group-hover/feed:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100";
 
 function AddFeedDialog({ open, folders, onClose }: { open: boolean; folders: string[]; onClose: () => void }) {
   const run = useRunAction();
@@ -136,6 +148,9 @@ function AddFeedDialog({ open, folders, onClose }: { open: boolean; folders: str
   );
 }
 
+/** The feed itself, or one in the folder. */
+const inside = (path: string, item: string) => path === item || path.startsWith(`${item}${RSS_SEPARATOR}`);
+
 /**
  * Feeds, articles and the open article (docs/mockup/RSS.dc.html). Descriptions are shown as
  * plain text, since they are HTML from other sites. "Laden" opens the add dialog with the
@@ -154,7 +169,7 @@ export function FeedsView() {
   const key = [[...rssItemsKey]];
 
   const { feeds, folders } = useMemo(() => flattenRss(data ?? {}), [data]);
-  const shownFeeds = selectedFeed === ALL ? feeds : feeds.filter((f) => f.path === selectedFeed);
+  const shownFeeds = selectedFeed === ALL ? feeds : feeds.filter((f) => inside(f.path, selectedFeed));
   const articles = useMemo(() => collectArticles(shownFeeds), [shownFeeds]);
   const article = articles.find((a) => `${a.feedPath}|${a.id}` === selectedArticle);
   const totalUnread = feeds.reduce((s, f) => s + f.unread, 0);
@@ -175,11 +190,12 @@ export function FeedsView() {
       label: m.name(),
       initial: current,
       submit: m.save(),
-      onSubmit: (name) => {
+      onSubmit: async (name) => {
         const parent = path.split(RSS_SEPARATOR).slice(0, -1).join(RSS_SEPARATOR);
         const dest = parent ? `${parent}${RSS_SEPARATOR}${name}` : name;
-        if (selectedFeed === path) setSelectedFeed(dest);
-        void run(() => api.rssMoveItem(path, dest), { invalidate: key });
+        const done = await run(() => api.rssMoveItem(path, dest), { invalidate: key });
+        // refused, e.g. because the name is taken: the selection stays
+        if (done !== undefined) setSelectedFeed((now) => (inside(now, path) ? dest + now.slice(path.length) : now));
       },
     });
 
@@ -189,72 +205,92 @@ export function FeedsView() {
       text,
       action: m.remove(),
       onConfirm: () => {
-        if (selectedFeed === path || selectedFeed.startsWith(`${path}${RSS_SEPARATOR}`)) setSelectedFeed(ALL);
+        if (inside(selectedFeed, path)) setSelectedFeed(ALL);
         void run(() => api.rssRemoveItem(path), { success: m.toast_feed_removed({ name }), invalidate: key });
       },
     });
 
-  const feedMenu = (f: FeedEntry) => (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="size-7 opacity-0 group-hover/feed:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-          aria-label={m.actions_for({ name: f.name })}
-        >
-          <EllipsisIcon className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          onSelect={() =>
-            run(() => api.rssRefreshItem(f.path), { success: m.toast_feed_refreshing(), invalidate: key })
-          }
-        >
-          {m.rss_refresh()}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => markRead(f.path)}>{m.rss_mark_all_read()}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => rename(f.path, f.name)}>{m.action_rename()}</DropdownMenuItem>
+  const feedItems = (f: FeedEntry) => (
+    <>
+      <DropdownMenuItem
+        onSelect={() => run(() => api.rssRefreshItem(f.path), { success: m.toast_feed_refreshing(), invalidate: key })}
+      >
+        {m.rss_refresh()}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => markRead(f.path)}>{m.rss_mark_all_read()}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => rename(f.path, f.name)}>{m.action_rename()}</DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() =>
+          setDialog({
+            title: m.rss_edit_url_title(),
+            label: m.url(),
+            initial: f.feed.url,
+            submit: m.save(),
+            onSubmit: (url) => run(() => api.rssSetFeedUrl(f.path, url), { invalidate: key }),
+          })
+        }
+      >
+        {m.rss_edit_url()}
+      </DropdownMenuItem>
+      {has("feedInterval") && (
         <DropdownMenuItem
           onSelect={() =>
             setDialog({
-              title: m.rss_edit_url_title(),
-              label: m.url(),
-              initial: f.feed.url,
+              title: m.rss_interval_title(),
+              description: m.rss_interval_text(),
+              label: m.rss_interval_label(),
+              initial: f.feed.refreshInterval ? String(Math.round(f.feed.refreshInterval / 60)) : "",
               submit: m.save(),
-              onSubmit: (url) => run(() => api.rssSetFeedUrl(f.path, url), { invalidate: key }),
+              allowEmpty: true,
+              onSubmit: (text) => {
+                const minutes = Number(text);
+                if (!Number.isInteger(minutes) || minutes < 0) toast.error(m.rss_interval_invalid());
+                else void run(() => api.rssSetFeedInterval(f.path, minutes * 60), { invalidate: key });
+              },
             })
           }
         >
-          {m.rss_edit_url()}
+          {m.rss_interval()}
         </DropdownMenuItem>
-        {has("feedInterval") && (
-          <DropdownMenuItem
-            onSelect={() =>
-              setDialog({
-                title: m.rss_interval_title(),
-                description: m.rss_interval_text(),
-                label: m.rss_interval_label(),
-                initial: f.feed.refreshInterval ? String(Math.round(f.feed.refreshInterval / 60)) : "",
-                submit: m.save(),
-                allowEmpty: true,
-                onSubmit: (text) => {
-                  const minutes = Number(text);
-                  if (!Number.isInteger(minutes) || minutes < 0) toast.error(m.rss_interval_invalid());
-                  else void run(() => api.rssSetFeedInterval(f.path, minutes * 60), { invalidate: key });
-                },
-              })
-            }
-          >
-            {m.rss_interval()}
-          </DropdownMenuItem>
-        )}
+      )}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem variant="destructive" onSelect={() => remove(f.path, f.name, m.feed_remove_text())}>
+        {m.remove()}
+      </DropdownMenuItem>
+    </>
+  );
+
+  const folderItems = (folder: string) => {
+    const name = folder.split(RSS_SEPARATOR).pop() ?? folder;
+    return (
+      <>
+        <DropdownMenuItem onSelect={() => markRead(folder)}>{m.rss_mark_all_read()}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => rename(folder, name)}>{m.action_rename()}</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => remove(f.path, f.name, m.feed_remove_text())}>
+        <DropdownMenuItem variant="destructive" onSelect={() => remove(folder, name, m.folder_remove_text())}>
           {m.remove()}
         </DropdownMenuItem>
-      </DropdownMenuContent>
+      </>
+    );
+  };
+
+  const refreshAll = () => run(() => api.rssRefreshItem(""), { success: m.toast_feed_refreshing(), invalidate: key });
+  const addFolder = () =>
+    setDialog({
+      title: m.rss_add_folder_title(),
+      label: m.name(),
+      submit: m.add(),
+      onSubmit: (name) => run(() => api.rssAddFolder(name), { invalidate: key }),
+    });
+
+  const menu = (name: string, items: ReactNode, className: string) => (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-xs" className={className} aria-label={m.actions_for({ name })}>
+          <EllipsisIcon className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{items}</DropdownMenuContent>
     </DropdownMenu>
   );
 
@@ -285,31 +321,7 @@ export function FeedsView() {
           {folder && (
             <div className="group/feed flex h-8 items-center px-2 font-medium text-muted-foreground text-xs">
               <span className="flex-1 truncate">{folder.replaceAll(RSS_SEPARATOR, " / ")}</span>
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="size-6 opacity-0 group-hover/feed:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-                    aria-label={m.actions_for({ name: folder })}
-                  >
-                    <EllipsisIcon className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => markRead(folder)}>{m.rss_mark_all_read()}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => rename(folder, folder.split(RSS_SEPARATOR).pop() ?? folder)}>
-                    {m.action_rename()}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => remove(folder, folder.split(RSS_SEPARATOR).pop() ?? folder, m.folder_remove_text())}
-                  >
-                    {m.remove()}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {menu(folder, folderItems(folder), cn("size-6", onHover))}
             </div>
           )}
           {feeds
@@ -340,7 +352,7 @@ export function FeedsView() {
                   <span className="truncate">{f.name}</span>
                   <span className="ml-auto text-muted-foreground text-xs tabular-nums">{f.unread || ""}</span>
                 </button>
-                {feedMenu(f)}
+                {menu(f.name, feedItems(f), cn("size-7", onHover))}
               </div>
             ))}
         </div>
@@ -349,18 +361,7 @@ export function FeedsView() {
         <Button variant="outline" size="sm" onClick={() => setAddingFeed(true)}>
           <PlusIcon /> {m.rss_feed()}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            setDialog({
-              title: m.rss_add_folder_title(),
-              label: m.name(),
-              submit: m.add(),
-              onSubmit: (name) => run(() => api.rssAddFolder(name), { invalidate: key }),
-            })
-          }
-        >
+        <Button variant="outline" size="sm" onClick={addFolder}>
           <FolderPlusIcon /> {m.rss_folder()}
         </Button>
       </div>
@@ -461,12 +462,7 @@ export function FeedsView() {
     <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
       <RssIcon className="size-4" aria-hidden />
       <span>{m.rss_updated({ time: formatRelative(dataUpdatedAt / 1000) })}</span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="ml-auto"
-        onClick={() => run(() => api.rssRefreshItem(""), { success: m.toast_feed_refreshing(), invalidate: key })}
-      >
+      <Button variant="outline" size="sm" className="ml-auto" onClick={refreshAll}>
         <RefreshCwIcon /> {m.rss_refresh()}
       </Button>
     </div>
@@ -480,6 +476,7 @@ export function FeedsView() {
   );
 
   if (isMobile) {
+    const current = feeds.find((f) => f.path === selectedFeed);
     return (
       <div className="-mx-4 flex flex-col">
         {article ? (
@@ -504,8 +501,32 @@ export function FeedsView() {
                       {f.unread ? ` (${f.unread})` : ""}
                     </SelectItem>
                   ))}
+                  {folders.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>{m.rss_folder()}</SelectLabel>
+                      {folders.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {f.replaceAll(RSS_SEPARATOR, " / ")}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
                 </SelectContent>
               </Select>
+              {menu(
+                selectedFeed === ALL ? m.rss_all_articles() : (selectedFeed.split(RSS_SEPARATOR).pop() ?? selectedFeed),
+                current ? (
+                  feedItems(current)
+                ) : folders.includes(selectedFeed) ? (
+                  folderItems(selectedFeed)
+                ) : (
+                  <>
+                    <DropdownMenuItem onSelect={refreshAll}>{m.rss_refresh()}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={addFolder}>{m.rss_add_folder_title()}</DropdownMenuItem>
+                  </>
+                ),
+                "size-11 shrink-0 border",
+              )}
               <Button
                 variant="outline"
                 size="icon"

@@ -1,12 +1,13 @@
 import { flexRender, type Row, type Table } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
 import type { Torrent } from "@/api/schemas";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { queueMoves } from "@/lib/queue";
 import { isStopped } from "@/lib/torrents";
 import { usePreferences } from "@/lib/ui-preferences";
 import { cn } from "@/lib/utils";
+import { rangeWith } from "@/lib/virtual";
 import { m } from "@/paraglide/messages.js";
 import { NotLoaded } from "../connection";
 import { tableWidth } from "./columns";
@@ -43,6 +44,8 @@ export function TorrentTable({
   const scrollRef = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  /** The row the focus was in last, or its menu: it stays when sorting moves it out of sight. */
+  const [pinned, setPinned] = useState<string | null>(null);
   const actions = useTorrentActions();
   const rows = table.getRowModel().rows;
   const rowHeight = prefs.density === "compact" ? 40 : 52;
@@ -52,9 +55,9 @@ export function TorrentTable({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
     overscan: 12,
+    rangeExtractor: (range) => rangeWith(range, pinned ? rows.findIndex((r) => r.id === pinned) : -1),
   });
   const items = virtualizer.getVirtualItems();
-  const padTop = items[0]?.start ?? 0;
   const padBottom = virtualizer.getTotalSize() - (items[items.length - 1]?.end ?? 0);
   const visibleColumns = table.getVisibleLeafColumns();
 
@@ -81,8 +84,8 @@ export function TorrentTable({
   const onRowClick = (event: MouseEvent, row: Row<Torrent>, index: number) => {
     const hash = row.id;
     setFocused(hash);
-    if (event.shiftKey && anchor.current) {
-      const from = rows.findIndex((r) => r.id === anchor.current);
+    const from = event.shiftKey ? rows.findIndex((r) => r.id === anchor.current) : -1;
+    if (from >= 0) {
       const [a, b] = from < index ? [from, index] : [index, from];
       const range = Object.fromEntries(rows.slice(a, b + 1).map((r) => [r.id, true]));
       table.setRowSelection(event.ctrlKey || event.metaKey ? (prev) => ({ ...prev, ...range }) : range);
@@ -115,12 +118,10 @@ export function TorrentTable({
 
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (
-      target !== event.currentTarget &&
-      (target.closest("input, textarea") || (event.key === " " && target.closest("button")))
-    ) {
-      return;
-    }
+    // React also sends what happens in the menu of a row here; its keys are not for the list
+    if (event.defaultPrevented || !event.currentTarget.contains(target)) return;
+    if (target.closest("input, textarea")) return;
+    if ((event.key === " " || event.key === "Enter") && target.closest("button")) return;
     const hashes = selected.map((t) => t.hash);
     switch (event.key) {
       case "ArrowDown":
@@ -149,7 +150,7 @@ export function TorrentTable({
         torrentDialogStore.set({ kind: "rename", hashes });
         break;
       case "Enter": {
-        const hash = focused ?? hashes[0];
+        const hash = rows.some((r) => r.id === focused) ? focused : hashes[0];
         if (!hash) return;
         event.preventDefault();
         onOpen(hash);
@@ -217,63 +218,66 @@ export function TorrentTable({
           </thead>
           <ContextMenuTrigger asChild>
             <tbody>
-              {padTop > 0 && (
-                <tr aria-hidden>
-                  <td colSpan={visibleColumns.length} style={{ height: padTop, padding: 0 }} />
-                </tr>
-              )}
-              {items.map((item) => {
+              {items.map((item, i) => {
+                const gap = item.start - (items[i - 1]?.end ?? 0);
                 const row = rows[item.index]!;
                 const isSelected = row.getIsSelected();
                 return (
-                  <tr
-                    key={row.id}
-                    data-state={isSelected ? "selected" : undefined}
-                    data-focused={focused === row.id || undefined}
-                    aria-selected={isSelected}
-                    aria-rowindex={item.index + 2}
-                    style={{ height: rowHeight }}
-                    className="border-b transition-colors last:border-b-0 hover:bg-muted/50 data-[state=selected]:bg-muted data-[focused]:shadow-[inset_2px_0_0_var(--ring)] data-[drop=after]:shadow-[inset_0_-2px_0_var(--primary)] data-[drop=before]:shadow-[inset_0_2px_0_var(--primary)] [&[draggable=true]]:cursor-grab"
-                    onClick={(e) => onRowClick(e, row, item.index)}
-                    onDoubleClick={() => onOpen(row.id)}
-                    onContextMenu={() => onContextMenu(row)}
-                    draggable={queueSorted && row.original.priority > 0}
-                    onDragStart={(e) => {
-                      dragged.current = row.getIsSelected() ? selected.map((t) => t.hash) : [row.id];
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", row.original.name);
-                    }}
-                    onDragOver={(e) => {
-                      if (!dragged.current.length) return;
-                      e.preventDefault();
-                      setDropTarget({ hash: row.id, after: dropsAfter(row.original) });
-                    }}
-                    onDragLeave={() => setDropTarget((t) => (t?.hash === row.id ? null : t))}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onDrop(row.original);
-                    }}
-                    onDragEnd={() => {
-                      dragged.current = [];
-                      setDropTarget(null);
-                    }}
-                    data-drop={dropTarget?.hash === row.id ? (dropTarget.after ? "after" : "before") : undefined}
-                    data-testid="torrent-row"
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <td
-                        key={cell.id}
-                        className={cn(
-                          "overflow-hidden whitespace-nowrap px-2",
-                          cell.column.id === "select" && "pl-3",
-                          cell.column.columnDef.meta?.align === "right" && "text-right",
-                        )}
-                      >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
-                    ))}
-                  </tr>
+                  <Fragment key={row.id}>
+                    {gap > 0 && (
+                      <tr aria-hidden>
+                        <td colSpan={visibleColumns.length} style={{ height: gap, padding: 0 }} />
+                      </tr>
+                    )}
+                    <tr
+                      data-state={isSelected ? "selected" : undefined}
+                      data-focused={focused === row.id || undefined}
+                      aria-selected={isSelected}
+                      aria-rowindex={item.index + 2}
+                      style={{ height: rowHeight }}
+                      className="border-b transition-colors last:border-b-0 hover:bg-muted/50 data-[state=selected]:bg-muted data-[focused]:shadow-[inset_2px_0_0_var(--ring)] data-[drop=after]:shadow-[inset_0_-2px_0_var(--primary)] data-[drop=before]:shadow-[inset_0_2px_0_var(--primary)] [&[draggable=true]]:cursor-grab"
+                      onClick={(e) => onRowClick(e, row, item.index)}
+                      onDoubleClick={() => onOpen(row.id)}
+                      onContextMenu={() => onContextMenu(row)}
+                      onFocus={() => setPinned(row.id)}
+                      draggable={queueSorted && row.original.priority > 0}
+                      onDragStart={(e) => {
+                        dragged.current = row.getIsSelected() ? selected.map((t) => t.hash) : [row.id];
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", row.original.name);
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragged.current.length) return;
+                        e.preventDefault();
+                        setDropTarget({ hash: row.id, after: dropsAfter(row.original) });
+                      }}
+                      onDragLeave={() => setDropTarget((t) => (t?.hash === row.id ? null : t))}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onDrop(row.original);
+                      }}
+                      onDragEnd={() => {
+                        dragged.current = [];
+                        setDropTarget(null);
+                      }}
+                      data-drop={dropTarget?.hash === row.id ? (dropTarget.after ? "after" : "before") : undefined}
+                      data-testid="torrent-row"
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <td
+                          key={cell.id}
+                          className={cn(
+                            "overflow-hidden whitespace-nowrap px-2",
+                            cell.column.id === "select" && "pl-3",
+                            cell.column.columnDef.meta?.align === "right" && "text-right",
+                          )}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      ))}
+                    </tr>
+                  </Fragment>
                 );
               })}
               {padBottom > 0 && (

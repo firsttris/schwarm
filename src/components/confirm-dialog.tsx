@@ -19,10 +19,17 @@ export function ConfirmDialog() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">{question?.title}</AlertDialogTitle>
-          <AlertDialogDescription>{question?.text}</AlertDialogDescription>
+          <AlertDialogDescription className="max-h-[50vh] overflow-y-auto break-words">
+            {question?.text}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{m.cancel()}</AlertDialogCancel>
+          {question?.other && (
+            <AlertDialogAction variant="outline" onClick={question.other.onSelect}>
+              {question.other.action}
+            </AlertDialogAction>
+          )}
           <AlertDialogAction variant="destructive" onClick={() => question?.onConfirm()}>
             {question?.action}
           </AlertDialogAction>

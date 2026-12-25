@@ -61,6 +61,7 @@ describe("category and tag", () => {
       { name: "Filme/4K", label: "4K", depth: 1 },
       { name: "Linux", label: "Linux", depth: 0 },
     ]);
+    expect(categoryTree(["Filme 2", "Filme/4K", "Filme"]).map((c) => c.name)).toEqual(["Filme", "Filme/4K", "Filme 2"]);
   });
 });
 
@@ -69,6 +70,16 @@ describe("text filter", () => {
     const match = textMatcher({ text: "ubuntu iso", field: "name", regex: false });
     expect(match(t({ name: "ubuntu-26.04-desktop.iso" }))).toBe(true);
     expect(match(t({ name: "ubuntu-26.04.img" }))).toBe(false);
+  });
+  it("leaves out what has an excluded term", () => {
+    const match = (text: string, name: string) => textMatcher({ text, field: "name", regex: false })(t({ name }));
+    expect(match("ubuntu -server", "ubuntu-26.04-desktop.iso")).toBe(true);
+    expect(match("ubuntu -Server", "ubuntu-26.04-server.iso")).toBe(false);
+    expect(match("+ubuntu", "ubuntu.iso")).toBe(true);
+    expect(match("+ubuntu", "fedora.iso")).toBe(false);
+    // while it is still being typed
+    expect(match("ubuntu -", "ubuntu.iso")).toBe(true);
+    expect(match("+", "ubuntu.iso")).toBe(true);
   });
   it("supports regex, path and hash; a broken regex matches nothing", () => {
     expect(textMatcher({ text: "^/d$", field: "path", regex: true })(t({}))).toBe(true);

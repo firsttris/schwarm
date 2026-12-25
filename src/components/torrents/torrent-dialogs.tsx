@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { useMaindata, useRunAction } from "@/api/queries";
 import { PathInput } from "@/components/path-input";
@@ -39,6 +39,19 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
     );
   }, [dialog]);
 
+  // Leaving the page (back in the browser) closes the dialog for good. Not at once, because
+  // StrictMode takes every component away and puts it back when it mounts.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) torrentDialogStore.set(null);
+      });
+    };
+  }, []);
+
   const close = () => torrentDialogStore.set(null);
   const hashes = dialog?.hashes ?? [];
 
@@ -75,7 +88,7 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
 
   if (dialog?.kind === "limits") {
     return (
-      <WhenUsed active>
+      <WhenUsed active onClose={close}>
         <LimitsDialog torrents={torrents} open onClose={close} />
       </WhenUsed>
     );

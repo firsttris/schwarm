@@ -138,7 +138,17 @@ export function SpeedMenu({ phone = false }: { phone?: boolean }) {
   );
 }
 
-function MbpsInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function MbpsInput({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+}) {
   const id = useId();
   return (
     <div className="flex flex-col gap-2">
@@ -149,7 +159,8 @@ function MbpsInput({ label, value, onChange }: { label: string; value: string; o
           inputMode="decimal"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={m.limit_unlimited()}
+          placeholder={disabled ? undefined : m.limit_unlimited()}
+          disabled={disabled}
           className="pr-14"
         />
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground text-sm">
@@ -166,57 +177,74 @@ const fromTime = (v: string) => {
   return { h: Number(h), min: Number(min) };
 };
 
+interface SpeedForm {
+  dl: string;
+  up: string;
+  altDl: string;
+  altUp: string;
+  scheduled: boolean;
+  from: string;
+  to: string;
+  days: string;
+}
+
+const speedForm = (p: SpeedPreferences): SpeedForm => ({
+  dl: formatMbps(p.dl_limit ?? 0),
+  up: formatMbps(p.up_limit ?? 0),
+  altDl: formatMbps(p.alt_dl_limit ?? 0),
+  altUp: formatMbps(p.alt_up_limit ?? 0),
+  scheduled: p.scheduler_enabled ?? false,
+  from: toTime(p.schedule_from_hour, p.schedule_from_min),
+  to: toTime(p.schedule_to_hour, p.schedule_to_min),
+  days: String(p.scheduler_days ?? 0),
+});
+
+/**
+ * Only the fields that differ: the texts are rounded, so an untouched limit would change. The hour
+ * and minute of a time count only together (setPreferencesAction in appcontroller.cpp).
+ */
+function speedChanges(before: SpeedForm, form: SpeedForm): SpeedPreferences {
+  const differs = (key: keyof SpeedForm) => form[key] !== before[key];
+  const from = fromTime(form.from);
+  const to = fromTime(form.to);
+  return {
+    ...(differs("dl") && { dl_limit: parseMbps(form.dl) }),
+    ...(differs("up") && { up_limit: parseMbps(form.up) }),
+    ...(differs("altDl") && { alt_dl_limit: parseMbps(form.altDl) }),
+    ...(differs("altUp") && { alt_up_limit: parseMbps(form.altUp) }),
+    ...(differs("scheduled") && { scheduler_enabled: form.scheduled }),
+    ...(differs("from") && form.from && { schedule_from_hour: from.h, schedule_from_min: from.min }),
+    ...(differs("to") && form.to && { schedule_to_hour: to.h, schedule_to_min: to.min }),
+    ...(differs("days") && { scheduler_days: Number(form.days) }),
+  };
+}
+
 /** Normal and slow limits plus the schedule for the slow mode. */
 function SpeedLimitsDialog({ open, prefs, onClose }: { open: boolean; prefs?: SpeedPreferences; onClose: () => void }) {
   const run = useRunAction();
-  const [dl, setDl] = useState("");
-  const [up, setUp] = useState("");
-  const [altDl, setAltDl] = useState("");
-  const [altUp, setAltUp] = useState("");
-  const [scheduled, setScheduled] = useState(false);
-  const [from, setFrom] = useState("08:00");
-  const [to, setTo] = useState("18:00");
-  const [days, setDays] = useState("0");
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fill the form when it opens
+  // Only what was touched; everything else shows what qBittorrent has, also when that arrives late
+  const [edits, setEdits] = useState<Partial<SpeedForm>>({});
   useEffect(() => {
-    if (!open || !prefs) return;
-    setDl(formatMbps(prefs.dl_limit ?? 0));
-    setUp(formatMbps(prefs.up_limit ?? 0));
-    setAltDl(formatMbps(prefs.alt_dl_limit ?? 0));
-    setAltUp(formatMbps(prefs.alt_up_limit ?? 0));
-    setScheduled(prefs.scheduler_enabled ?? false);
-    setFrom(toTime(prefs.schedule_from_hour, prefs.schedule_from_min));
-    setTo(toTime(prefs.schedule_to_hour, prefs.schedule_to_min));
-    setDays(String(prefs.scheduler_days ?? 0));
-  }, [open, prefs === undefined]);
+    if (open) setEdits({});
+  }, [open]);
+  const set = (patch: Partial<SpeedForm>) => setEdits((prev) => ({ ...prev, ...patch }));
 
-  const values = [dl, up, altDl, altUp].map(parseMbps);
-  const invalid = values.some(Number.isNaN);
+  const before = speedForm(prefs ?? {});
+  const form = { ...before, ...edits };
+  const invalid =
+    [form.dl, form.up, form.altDl, form.altUp].some((v) => Number.isNaN(parseMbps(v))) ||
+    (form.scheduled && (!form.from || !form.to));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (invalid) return;
+    if (invalid || !prefs) return;
     onClose();
-    const f = fromTime(from);
-    const t = fromTime(to);
-    const [dlLimit = 0, upLimit = 0, altDlLimit = 0, altUpLimit = 0] = values;
-    await run(
-      () =>
-        api.setPreferences({
-          dl_limit: dlLimit,
-          up_limit: upLimit,
-          alt_dl_limit: altDlLimit,
-          alt_up_limit: altUpLimit,
-          scheduler_enabled: scheduled,
-          schedule_from_hour: f.h,
-          schedule_from_min: f.min,
-          schedule_to_hour: t.h,
-          schedule_to_min: t.min,
-          scheduler_days: Number(days),
-        }),
-      { success: m.toast_limits_saved(), invalidate: [[...speedKey]] },
-    );
+    const changes = speedChanges(before, form);
+    if (!Object.keys(changes).length) return;
+    await run(() => api.setPreferences(changes), {
+      success: m.toast_limits_saved(),
+      invalidate: [["preferences"]],
+    });
   };
 
   return (
@@ -230,8 +258,8 @@ function SpeedLimitsDialog({ open, prefs, onClose }: { open: boolean; prefs?: Sp
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-3 font-medium text-sm">{m.speed_normal()}</legend>
             <div className="grid grid-cols-2 gap-4">
-              <MbpsInput label={m.limits_download()} value={dl} onChange={setDl} />
-              <MbpsInput label={m.limits_upload()} value={up} onChange={setUp} />
+              <MbpsInput label={m.limits_download()} value={form.dl} onChange={(dl) => set({ dl })} disabled={!prefs} />
+              <MbpsInput label={m.limits_upload()} value={form.up} onChange={(up) => set({ up })} disabled={!prefs} />
             </div>
           </fieldset>
           <fieldset className="flex flex-col gap-3">
@@ -239,8 +267,18 @@ function SpeedLimitsDialog({ open, prefs, onClose }: { open: boolean; prefs?: Sp
               {m.slow_mode()}
             </legend>
             <div className="grid grid-cols-2 gap-4">
-              <MbpsInput label={m.limits_download()} value={altDl} onChange={setAltDl} />
-              <MbpsInput label={m.limits_upload()} value={altUp} onChange={setAltUp} />
+              <MbpsInput
+                label={m.limits_download()}
+                value={form.altDl}
+                onChange={(altDl) => set({ altDl })}
+                disabled={!prefs}
+              />
+              <MbpsInput
+                label={m.limits_upload()}
+                value={form.altUp}
+                onChange={(altUp) => set({ altUp })}
+                disabled={!prefs}
+              />
             </div>
           </fieldset>
           <Separator />
@@ -249,21 +287,31 @@ function SpeedLimitsDialog({ open, prefs, onClose }: { open: boolean; prefs?: Sp
               <span>{m.schedule_enable()}</span>
               <span className="font-normal text-muted-foreground text-sm">{m.schedule_hint()}</span>
             </Label>
-            <Switch id="schedule-switch" checked={scheduled} onCheckedChange={setScheduled} />
+            <Switch
+              id="schedule-switch"
+              checked={form.scheduled}
+              onCheckedChange={(scheduled) => set({ scheduled })}
+              disabled={!prefs}
+            />
           </div>
-          {scheduled && (
+          {form.scheduled && (
             <div className="grid grid-cols-3 gap-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="schedule-from">{m.schedule_from()}</Label>
-                <Input id="schedule-from" type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+                <Input
+                  id="schedule-from"
+                  type="time"
+                  value={form.from}
+                  onChange={(e) => set({ from: e.target.value })}
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="schedule-to">{m.schedule_to()}</Label>
-                <Input id="schedule-to" type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+                <Input id="schedule-to" type="time" value={form.to} onChange={(e) => set({ to: e.target.value })} />
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="schedule-days">{m.schedule_days()}</Label>
-                <Select value={days} onValueChange={setDays}>
+                <Select value={form.days} onValueChange={(days) => set({ days })}>
                   <SelectTrigger id="schedule-days" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -282,7 +330,7 @@ function SpeedLimitsDialog({ open, prefs, onClose }: { open: boolean; prefs?: Sp
             <Button type="button" variant="outline" onClick={onClose}>
               {m.cancel()}
             </Button>
-            <Button type="submit" disabled={invalid}>
+            <Button type="submit" disabled={invalid || !prefs}>
               {m.save()}
             </Button>
           </DialogFooter>

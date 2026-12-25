@@ -2,28 +2,24 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { pollInterval } from "@/api/queries";
-import type { LogMessage, LogPeer } from "@/api/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { appendLog, countLevels, filterLog, type LogLevel, logLevel, logLevels } from "@/lib/log";
+import { countLevels, createLogReader, filterLog, type LogLevel, logLevel, logLevels } from "@/lib/log";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
 // Kept while the page is open in the browser; each poll asks only for what is new.
-let messages: LogMessage[] = [];
-let peers: LogPeer[] = [];
+const readMessages = createLogReader(api.logMain);
+const readPeers = createLogReader(api.logPeers);
 
 function useLog() {
   return useQuery({
     queryKey: ["log", "main"],
-    queryFn: async () => {
-      messages = appendLog(messages, await api.logMain(messages.at(-1)?.id ?? -1));
-      return messages;
-    },
+    queryFn: readMessages,
     structuralSharing: false,
     refetchInterval: pollInterval(2000),
   });
@@ -32,10 +28,7 @@ function useLog() {
 function usePeerLog() {
   return useQuery({
     queryKey: ["log", "peers"],
-    queryFn: async () => {
-      peers = appendLog(peers, await api.logPeers(peers.at(-1)?.id ?? -1));
-      return peers;
-    },
+    queryFn: readPeers,
     structuralSharing: false,
     refetchInterval: pollInterval(2000),
   });

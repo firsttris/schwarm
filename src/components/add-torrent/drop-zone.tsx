@@ -1,6 +1,6 @@
 import { FileUpIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { openAddDialog } from "@/lib/add-dialog";
+import { addDropped } from "@/lib/add-dialog";
 import { m } from "@/paraglide/messages.js";
 
 const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -24,23 +24,30 @@ export function DropZone() {
       depth.current = Math.max(0, depth.current - 1);
       if (depth.current === 0) setActive(false);
     };
-    const drop = (e: DragEvent) => {
-      if (depth.current === 0) return;
-      e.preventDefault();
+    // While capturing: a field that takes the drop itself stops it, and the hint has to go then too
+    let ours = false;
+    const end = (e: DragEvent) => {
+      ours = depth.current > 0;
+      if (ours) e.preventDefault();
       depth.current = 0;
       setActive(false);
-      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.name.endsWith(".torrent"));
+    };
+    const drop = (e: DragEvent) => {
+      if (!ours) return;
+      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.name.toLowerCase().endsWith(".torrent"));
       const links = e.dataTransfer?.getData("text/uri-list") || e.dataTransfer?.getData("text/plain") || "";
-      if (files.length || links) openAddDialog({ files, links: files.length ? "" : links });
+      if (files.length || links) addDropped({ files, links: files.length ? "" : links });
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", end, true);
     window.addEventListener("drop", drop);
     return () => {
       window.removeEventListener("dragenter", enter);
       window.removeEventListener("dragover", over);
       window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", end, true);
       window.removeEventListener("drop", drop);
     };
   }, []);

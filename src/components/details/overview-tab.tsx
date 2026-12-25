@@ -2,15 +2,9 @@ import { ChevronRightIcon, CopyIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import {
-  speedHistory,
-  useMaindata,
-  usePieceAvailability,
-  usePieceStates,
-  useProperties,
-  useRunAction,
-} from "@/api/queries";
+import { useMaindata, usePieceAvailability, usePieceStates, useProperties, useRunAction } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
+import { speedHistory } from "@/api/speed-history";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { copyText } from "@/lib/clipboard";
