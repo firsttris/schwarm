@@ -12,6 +12,13 @@ describe("limits", () => {
     expect(parseMbps("viel")).toBeNaN();
     expect(parseMbps("-1")).toBeNaN();
   });
+  it("gives back the limit to the byte, and never turns a small one into unlimited", () => {
+    for (const limit of [1, 1024, 4096, 1_048_576, 123_456_789]) {
+      expect(parseMbps(formatMbps(limit, "de"))).toBe(limit);
+      expect(parseMbps(formatMbps(limit, "en"))).toBe(limit);
+    }
+    expect(formatMbps(4096, "de")).toBe("0,004096");
+  });
   it("describes limits and the schedule", () => {
     expect(formatLimitPair(0, 5e6, "de")).toBe("unbegrenzt / 5 MB/s");
     expect(schedulerDaysLabel(1, "de")).toBe("Mo–Fr");

@@ -4,10 +4,13 @@ import { formatLimit } from "./format";
 
 const MB = 1000 * 1000;
 
-/** A speed limit in bytes/s as MB/s text for an input; empty for unlimited. */
+/**
+ * A speed limit in bytes/s as MB/s text for an input; empty for unlimited. To the byte, so
+ * parseMbps gives back the same limit and a small one does not turn into 0 (unlimited).
+ */
 export function formatMbps(bytesPerSecond: number, locale = getLocale()): string {
   if (!(bytesPerSecond > 0)) return "";
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false }).format(bytesPerSecond / MB);
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(bytesPerSecond / MB);
 }
 
 /** MB/s text (comma or point) to bytes/s; empty or 0 is unlimited (0), garbage is NaN. */

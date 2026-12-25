@@ -15,7 +15,8 @@ export function formatBytes(bytes: number, locale = getLocale()): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "–";
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
+  // 999.5 is shown as 1000 with three digits: that is 1 of the next unit
+  while (value >= 999.5 && unit < units.length - 1) {
     value /= 1000;
     unit++;
   }
@@ -55,7 +56,7 @@ export function formatRatio(ratio: number, locale = getLocale()): string {
 
 /** Durations in seconds, two units at most: "6 s", "11 Min", "2 Std 5 Min", "3 T 4 Std". */
 export function formatDuration(seconds: number, locale = getLocale()): string {
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds >= MAX_ETA) return "∞";
+  if (!Number.isFinite(seconds) || seconds < 0) return "∞";
   const s = Math.floor(seconds);
   const o = { locale };
   if (s < 60) return m.duration_s({ s }, o);
