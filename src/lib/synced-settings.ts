@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { api } from "@/api/client";
 import { defaultCategoryStore } from "./add-dialog";
 import { useFeatures, webapiQuery } from "./features";
+import { createStore } from "./store";
 import { defaultColumns, preferencesStore, type UiPreferences } from "./ui-preferences";
 
 /** What is the same on every device. Notifications, theme and language belong to the browser. */
@@ -43,7 +44,72 @@ function changes(before: Partial<SyncedSettings>, now: SyncedSettings): Partial<
     JSON.stringify(value) !== JSON.stringify(before[key as keyof SyncedSettings]);
   return Object.fromEntries(Object.entries(now).filter(differs));
 }
-const same = (a: SyncedSettings, b: SyncedSettings) => Object.keys(changes(a, b)).length === 0;
+const keysOf = (settings: Partial<SyncedSettings>) => Object.keys(settings) as (keyof SyncedSettings)[];
+
+function pick(from: Partial<SyncedSettings>, take: (key: keyof SyncedSettings) => boolean): Partial<SyncedSettings> {
+  return Object.fromEntries(Object.entries(from).filter(([key]) => take(key as keyof SyncedSettings)));
+}
+
+/**
+ * What to do with qBittorrent's copy when the page opens: `apply` here what other devices changed,
+ * except for `unsaved`, which was changed here and has not arrived there yet; `known` is what
+ * qBittorrent has. The first device (nothing stored) brings what it has.
+ */
+export function reconcile(
+  stored: Partial<SyncedSettings> | undefined,
+  now: SyncedSettings,
+  unsaved: string[],
+): { apply: Partial<SyncedSettings>; known: Partial<SyncedSettings> } {
+  if (!stored || !keysOf(stored).length) {
+    return { apply: {}, known: keysOf(changes(untouched, now)).length ? {} : now };
+  }
+  const waiting = new Set(unsaved);
+  return {
+    apply: pick(stored, (key) => !waiting.has(key)),
+    // a setting that qBittorrent does not know yet is sent only once it is changed
+    known: { ...pick(now, (key) => !waiting.has(key)), ...stored },
+  };
+}
+
+/**
+ * Sends changed settings one request after another. What did not arrive counts as unsaved until it
+ * does: `mark` gets the keys, so they are sent with the next change or on the next visit.
+ */
+export function createSaver(
+  known: Partial<SyncedSettings>,
+  io: {
+    current: () => SyncedSettings;
+    store: (settings: Partial<SyncedSettings>) => Promise<unknown>;
+    mark: (keys: string[]) => void;
+  },
+) {
+  let saved = known;
+  let queue = Promise.resolve();
+  const mark = () => io.mark(keysOf(changes(saved, io.current())));
+  const send = async () => {
+    const next = changes(saved, io.current());
+    if (!keysOf(next).length) return;
+    try {
+      await io.store(next);
+      saved = { ...saved, ...next };
+    } catch {
+      // it may or may not have arrived, so qBittorrent's value is unknown now
+      saved = pick(saved, (key) => !(key in next));
+    }
+    mark();
+  };
+  return () => {
+    mark();
+    queue = queue.then(send);
+    return queue;
+  };
+}
+
+/** Changed here, but not in qBittorrent yet; kept in the browser for the next visit. */
+const unsavedStore = createStore("unsaved-settings", { keys: [] as string[] });
+const mark = (keys: string[]) => {
+  if (keys.join() !== unsavedStore.get().keys.join()) unsavedStore.set({ keys });
+};
 
 /**
  * Keeps Schwarm's settings in qBittorrent's store for WebUIs (clientdata/load and store,
@@ -58,40 +124,24 @@ export function useSyncedSettings(ready: boolean) {
     let stopped = false;
     let cleanup: (() => void) | undefined;
     const start = async () => {
-      // the version first: an older qBittorrent has nothing to ask
-      await queryClient.ensureQueryData(webapiQuery);
       const before = current();
-      const stored = readSynced(await api.loadClientData(Object.keys(untouched)));
-      if (stopped) return;
-      let last: Partial<SyncedSettings> = current();
-      let queue = Promise.resolve();
-      const save = () => {
-        const now = current();
-        const next = changes(last, now);
-        if (!Object.keys(next).length) return;
-        last = now;
-        // one after another, so the last change wins; a lost one stays in this browser
-        queue = queue.then(() => api.storeClientData(next)).catch(() => undefined);
-      };
-      const empty = !stored || Object.keys(stored).length === 0;
-      if (!empty && same(before, current())) {
-        const { addCategory, ...ui } = stored;
-        preferencesStore.set((p) => ({ ...p, ...ui }));
-        if (addCategory !== undefined) defaultCategoryStore.set(addCategory);
-        last = current();
-      } else if (!empty) {
-        // something was changed while loading
-        last = before;
-        save();
-      } else if (!same(untouched, current())) {
-        // the first device brings what it has
-        last = {};
-        save();
-      }
-      const subscriptions = [preferencesStore.subscribe(save), defaultCategoryStore.subscribe(save)];
+      const earlier = unsavedStore.get().keys;
+      let save = async () => mark([...new Set([...earlier, ...keysOf(changes(before, current()))])]);
+      const onChange = () => void save();
+      const subscriptions = [preferencesStore.subscribe(onChange), defaultCategoryStore.subscribe(onChange)];
       cleanup = () => {
         for (const unsubscribe of subscriptions) unsubscribe();
       };
+      // the version first: an older qBittorrent has nothing to ask
+      await queryClient.ensureQueryData(webapiQuery);
+      const stored = readSynced(await api.loadClientData(Object.keys(untouched)));
+      if (stopped) return;
+      const { apply, known } = reconcile(stored, current(), unsavedStore.get().keys);
+      save = createSaver(known, { current, store: api.storeClientData, mark });
+      const { addCategory, ...ui } = apply;
+      if (Object.keys(ui).length) preferencesStore.set((p) => ({ ...p, ...ui }));
+      if (addCategory !== undefined) defaultCategoryStore.set(addCategory);
+      await save();
     };
     void start().catch(() => undefined);
     return () => {

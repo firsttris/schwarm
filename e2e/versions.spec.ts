@@ -182,3 +182,22 @@ test("two open browsers do not undo each other's settings", async ({ page, brows
   expect(data).toContain("compact");
   expect(data).toContain("popularity");
 });
+
+test("a setting that did not reach qBittorrent is sent on the next visit", async ({ page }) => {
+  await page.goto("./#/settings?section=ui");
+  const first = page.waitForResponse(/clientdata\/store$/);
+  await page.getByLabel("Beliebtheit").check();
+  await first;
+  await page.route("**/api/v2/clientdata/store", (route) => route.abort());
+  const lost = page.waitForEvent("requestfailed", (r) => r.url().endsWith("clientdata/store"));
+  await page.getByLabel("Kompakt").check();
+  await lost;
+  await page.unroute("**/api/v2/clientdata/store");
+
+  const stored = page.waitForResponse(/clientdata\/store$/);
+  await page.reload();
+  await stored;
+  await expect(page.getByLabel("Kompakt")).toBeChecked();
+  const data = JSON.stringify(await (await page.request.get("./api/v2/clientdata/load")).json());
+  expect(data).toContain("compact");
+});
