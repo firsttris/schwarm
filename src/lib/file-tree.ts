@@ -96,7 +96,10 @@ export function flattenTree(nodes: FileNode[], collapsed: Set<string> = new Set(
   return out;
 }
 
-/** Keeps files whose path contains the text, and the folders above them. */
+/**
+ * Keeps files whose name contains the text, and the folders above them. Such a folder stands only
+ * for the files it shows, so changing it leaves the others alone.
+ */
 export function filterTree(nodes: FileNode[], text: string): FileNode[] {
   const needle = text.trim().toLowerCase();
   if (!needle) return nodes;
@@ -104,7 +107,10 @@ export function filterTree(nodes: FileNode[], text: string): FileNode[] {
     list.flatMap((node) => {
       if (!node.isDir) return node.name.toLowerCase().includes(needle) ? [node] : [];
       const children = walk(node.children);
-      return children.length ? [{ ...node, children }] : [];
+      if (!children.length) return [];
+      const first = children[0]!.priority;
+      const priority = children.every((c) => c.priority === first) ? first : MIXED;
+      return [{ ...node, children, indices: children.flatMap((c) => c.indices), priority }];
     });
   return walk(nodes);
 }

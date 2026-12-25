@@ -23,4 +23,10 @@ describe("file tree", () => {
     expect(flattenTree(tree, new Set(["S/Subs"])).map((n) => n.name)).toEqual(["S", "Subs", "movie.mkv"]);
     expect(flattenTree(filterTree(tree, "fr")).map((n) => n.name)).toEqual(["S", "Subs", "fr.srt"]);
   });
+
+  it("lets a filtered folder stand only for the files it shows", () => {
+    const [root] = filterTree(buildFileTree(files), "movie");
+    expect(root).toMatchObject({ indices: [0], priority: 1 });
+    expect(filterTree(buildFileTree(files), "srt")[0]).toMatchObject({ indices: [1, 2], priority: MIXED });
+  });
 });

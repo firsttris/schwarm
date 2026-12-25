@@ -1,4 +1,4 @@
-import { expect, openTorrents, row, test } from "./fixtures";
+import { expect, manyFiles, openTorrents, row, serverTorrent, test } from "./fixtures";
 
 test("details panel shows the four tabs", async ({ page }) => {
   await openTorrents(page);
@@ -88,4 +88,54 @@ test("shows how many peers have the pieces while a torrent loads", async ({ page
   await expect(panel.getByRole("heading", { name: "Big Buck Bunny 60fps 4K" })).toBeVisible();
   await expect(panel.getByRole("img", { name: /Stückchen geladen/ })).toBeVisible();
   await expect(panel.getByText("Bei anderen vorhanden")).toHaveCount(0);
+});
+
+test("a long file list renders what is in sight and works with the keyboard", async ({ page }) => {
+  await page.route("**/torrents/files*", (route) => route.fulfill({ json: manyFiles(3000) }));
+  await openTorrents(page);
+  await row(page, "ubuntu-26.04").dblclick();
+  const panel = page.getByTestId("details-sheet");
+  await panel.getByRole("tab", { name: "Dateien" }).click();
+  const items = panel.getByRole("listitem");
+  await expect(panel.getByText("img_0000.jpg")).toBeVisible();
+  expect(await items.count()).toBeLessThan(60);
+  await expect(items.first()).toHaveAttribute("aria-setsize", "3001");
+  await expect(items.first()).toHaveAttribute("aria-posinset", "1");
+
+  // Tab goes on past what was rendered at first: three stops per file
+  await panel.getByRole("checkbox", { name: "img_0000.jpg laden" }).focus();
+  for (let i = 0; i < 40 * 3; i++) await page.keyboard.press("Tab");
+  await expect(panel.getByRole("checkbox", { name: "img_0040.jpg laden" })).toBeFocused();
+  await expect(panel.getByRole("checkbox", { name: "img_0040.jpg laden" })).toBeInViewport();
+
+  // the focused row stays while the wheel moves the list away from it
+  await panel.evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await expect(panel.getByText("img_2999.jpg")).toBeInViewport();
+  await expect(panel.getByRole("checkbox", { name: "img_0040.jpg laden" })).toBeFocused();
+});
+
+test("with a filter, all files and a folder mean the files it found", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "Sintel").dblclick();
+  const panel = page.getByTestId("details-sheet");
+  await panel.getByRole("tab", { name: "Dateien" }).click();
+  const hash = String((await serverTorrent(page, "Sintel")).hash);
+  const wanted = async () => {
+    const files = await (await page.request.get(`./api/v2/torrents/files?hash=${hash}`)).json();
+    return (files as { name: string; priority: number }[]).filter((f) => f.priority > 0).map((f) => f.name);
+  };
+  const before = await wanted();
+  const others = before.filter((name) => !name.endsWith(".srt"));
+  expect(others.length).toBeGreaterThan(0);
+  await panel.getByLabel("Dateien filtern …").fill("srt");
+  const all = panel.getByRole("checkbox", { name: "Alle gefundenen Dateien" });
+  await all.click();
+  await expect(all).toBeChecked();
+  await all.click();
+  await expect(all).not.toBeChecked();
+  await expect.poll(wanted).toEqual(others);
+  // the folder on top
+  await panel.getByRole("listitem").first().getByRole("checkbox").click();
+  await expect.poll(async () => (await wanted()).filter((name) => name.endsWith(".srt")).length).toBeGreaterThan(0);
+  expect((await wanted()).filter((name) => !name.endsWith(".srt"))).toEqual(others);
 });

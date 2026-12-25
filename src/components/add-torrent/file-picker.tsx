@@ -6,6 +6,7 @@ import { buildFileTree, flattenTree, isWanted } from "@/lib/file-tree";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
+import { FileRows } from "../details/file-rows";
 import { PriorityMenu } from "../details/files-tab";
 
 /**
@@ -43,53 +44,54 @@ export function FilePicker({
   return (
     <div className="flex flex-col gap-2">
       <div className="max-h-64 overflow-y-auto rounded-lg border text-sm" data-testid="file-picker">
-        {rows.map((node) => (
-          <div
-            key={node.path}
-            className="grid min-h-10 grid-cols-[16px_minmax(0,1fr)_64px_96px] items-center gap-3 border-b px-2 py-1 last:border-b-0"
-          >
-            <Checkbox
-              checked={stateOf(node.indices)}
-              onCheckedChange={(v) => set(node.indices, v === true ? FilePriority.Normal : FilePriority.Ignored)}
-              aria-label={m.files_want({ name: node.name })}
-            />
-            <span className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: node.depth * 16 }}>
-              {node.isDir && (
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label={collapsed.has(node.path) ? m.expand() : m.collapse()}
-                  onClick={() =>
-                    setCollapsed((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(node.path)) next.delete(node.path);
-                      else next.add(node.path);
-                      return next;
-                    })
-                  }
-                >
-                  {collapsed.has(node.path) ? (
-                    <ChevronRightIcon className="size-4" />
-                  ) : (
-                    <ChevronDownIcon className="size-4" />
-                  )}
-                </button>
-              )}
-              <span
-                className={cn(
-                  "truncate",
-                  node.isDir && "font-medium",
-                  !node.isDir && !isWanted(node.priority) && "text-muted-foreground line-through",
+        <FileRows nodes={rows} label={m.tab_files()} className="min-h-10 py-1">
+          {(node) => (
+            <>
+              <Checkbox
+                checked={stateOf(node.indices)}
+                onCheckedChange={(v) => set(node.indices, v === true ? FilePriority.Normal : FilePriority.Ignored)}
+                aria-label={m.files_want({ name: node.name })}
+              />
+              <span className="flex min-w-0 items-center gap-1.5" style={{ paddingLeft: node.depth * 16 }}>
+                {node.isDir && (
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label={collapsed.has(node.path) ? m.expand() : m.collapse()}
+                    onClick={() =>
+                      setCollapsed((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(node.path)) next.delete(node.path);
+                        else next.add(node.path);
+                        return next;
+                      })
+                    }
+                  >
+                    {collapsed.has(node.path) ? (
+                      <ChevronRightIcon className="size-4" />
+                    ) : (
+                      <ChevronDownIcon className="size-4" />
+                    )}
+                  </button>
                 )}
-                title={node.path}
-              >
-                {node.name}
+                <span
+                  className={cn(
+                    "truncate",
+                    node.isDir && "font-medium",
+                    !node.isDir && !isWanted(node.priority) && "text-muted-foreground line-through",
+                  )}
+                  title={node.path}
+                >
+                  {node.name}
+                </span>
               </span>
-            </span>
-            <span className="text-right text-[13px] text-muted-foreground tabular-nums">{formatBytes(node.size)}</span>
-            <PriorityMenu node={node} onChange={(p) => set(node.indices, p)} />
-          </div>
-        ))}
+              <span className="text-right text-[13px] text-muted-foreground tabular-nums">
+                {formatBytes(node.size)}
+              </span>
+              <PriorityMenu node={node} onChange={(p) => set(node.indices, p)} />
+            </>
+          )}
+        </FileRows>
       </div>
       <span className="text-[13px] text-muted-foreground tabular-nums">
         {m.files_summary({

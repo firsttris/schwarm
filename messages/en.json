@@ -269,6 +269,7 @@
   "feed_remove_title": "Remove {name}?",
   "file_download": "Download {name}",
   "files_all": "All files",
+  "files_all_found": "All files found",
   "files_filter": "Filter files …",
   "files_load_all": "Download all",
   "files_no_metadata": "The file list appears once the torrent's info has arrived.",

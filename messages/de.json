@@ -269,6 +269,7 @@
   "feed_remove_title": "{name} entfernen?",
   "file_download": "{name} herunterladen",
   "files_all": "Alle Dateien",
+  "files_all_found": "Alle gefundenen Dateien",
   "files_filter": "Dateien filtern …",
   "files_load_all": "Alle laden",
   "files_no_metadata": "Die Dateiliste kommt, sobald die Infos zum Torrent da sind.",
