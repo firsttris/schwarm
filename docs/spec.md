@@ -12,7 +12,7 @@ This file is the brief for building it. Read it fully before starting a mileston
   **"alternative WebUI"** (Options → WebUI → "Use alternative WebUI", or the preference
   `alternative_webui_enabled` / `alternative_webui_path`). There is no backend of our own.
 - The app talks to the **qBittorrent WebUI API v2** on the same origin (`/api/v2/...`). The login is
-  qBittorrent's own (`auth/login`, cookie `SID`). If qBittorrent bypasses auth for the client
+  qBittorrent's own (`auth/login`, cookie `QBT_SID_<port>`, `SID` before 5.2). If qBittorrent bypasses auth for the client
   (localhost or a whitelisted subnet), the app works without a login screen.
 - Reference: qBittorrent **5.3.0** (WebAPI 2.16.2). Clone `qbittorrent/qBittorrent` at tag
   `release-5.3.0` into the scratchpad and read the sources instead of guessing:
@@ -26,7 +26,7 @@ This file is the brief for building it. Read it fully before starting a mileston
   `<root>/private/<path>` after login and falls back to `<root>/public/<path>`; a public-only build is
   enough.
 - **No symlinks** inside the folder (qBittorrent refuses to serve them).
-- **No SPA fallback**: an unknown path is a 404. Use **hash history** in TanStack Router
+- **No SPA fallback**: an unknown path is an error (500). Use **hash history** in TanStack Router
   (`/#/torrents`), and relative asset paths (Vite `base: './'`).
 - Text files (`text/plain` and below, which includes HTML, JS, CSS) are run through qBittorrent's
   translator, which replaces `QBT_TR(…)QBT_TR[CONTEXT=…]`. Make sure the build output never contains
@@ -59,7 +59,7 @@ Follow `firsttris/workflows` → `tech-stack.md`. For this project:
 - Charts: uPlot with a small wrapper that reads the colours from the CSS variables.
 - Paraglide JS for German and English (`messages/de.json`, `messages/en.json`), German first,
   language follows the browser, switchable in the settings.
-- PWA: installable, offline shell (the data needs the server anyway).
+- PWA: installable, offline shell, also when a reverse proxy answers 502 (the data needs the server anyway).
 - Bun, Vite, Biome, TypeScript strict, Vitest, Playwright (`bun --bun playwright test`).
 
 ## Design

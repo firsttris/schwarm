@@ -19,9 +19,11 @@ import {
  * A small stand-in for qBittorrent's WebUI API v2, for development and the E2E tests.
  * It follows the behaviour of qBittorrent 5.3.0 where the UI depends on it:
  * - without a session every API call but auth/login answers 403 (webapplication.cpp,
- *   processAPIRequest); a wrong login answers 401 (authcontroller.cpp);
- * - sync/maindata sends a full update for rid=0 or an unknown rid, otherwise only the
- *   fields that changed since that rid, plus *_removed lists (synccontroller.cpp);
+ *   processAPIRequest); a wrong login answers 401, too many of them 403 (authcontroller.cpp);
+ * - a POST from another origin answers 401 (isCrossSiteRequest), a GET to a POST-only action 405;
+ * - sync/maindata keeps one state per session, the last one the client has confirmed with its rid,
+ *   and sends what changed since then, plus *_removed lists; any other rid gets a full update
+ *   (synccontroller.cpp). Tabs of one browser share the session;
  * - POST parameters as form data, lists joined with "|" (torrentscontroller.cpp).
  */
 
@@ -61,6 +63,21 @@ const endpointSince: Record<string, string> = {
   "transfer/pauseSession": "2.16.2",
   "transfer/resumeSession": "2.16.2",
 };
+/** Actions that take only POST; GET is answered with 405 (m_allowedMethod in webapplication.h at 5.3.0). */
+const postOnly = new Set(
+  Object.entries({
+    app: "deleteAPIKey rotateAPIKey sendTestEmail setCookies setPreferences shutdown",
+    auth: "login logout",
+    clientdata: "store",
+    rss: "addFeed addFolder cloneRule importRules markAsRead moveItem refreshItem removeItem removeRule renameRule setFeedRefreshInterval setFeedURL setRule",
+    search: "delete downloadTorrent enablePlugin installPlugin start stop uninstallPlugin updatePlugins",
+    torrentcreator: "addTask deleteTask",
+    torrents:
+      "add addPeers addTags addTrackers addWebSeeds bottomPrio createCategory createTags decreasePrio delete deleteTags editCategory editTracker editWebSeed fetchMetadata filePrio increasePrio parseMetadata reannounce recheck removeCategories removeTags removeTrackers removeWebSeeds rename renameFile renameFolder setAutoManagement setCategory setComment setDownloadLimit setDownloadPath setForceStart setLocation setSavePath setShareLimits setSSLParameters setSuperSeeding setTags setUploadLimit start stop toggleFirstLastPiecePrio toggleSequentialDownload topPrio",
+    transfer:
+      "banPeers pauseSession resumeSession setDownloadLimit setSpeedLimits setSpeedLimitsMode setUploadLimit toggleSpeedLimitsMode",
+  }).flatMap(([scope, actions]) => actions.split(" ").map((action) => `${scope}/${action}`)),
+);
 const notIn50 = [
   "connections_count",
   "connections_limit",
@@ -82,14 +99,17 @@ type Json = Record<string, unknown>;
 
 const MAX_ETA = 8640000;
 const SID = "mock-session";
+/** web_ui_max_auth_fail_count, 5 unless changed. */
+const MAX_FAILED_LOGINS = 5;
 
 export function createMockApi(initial: MockOptions = {}) {
   let options: Required<MockOptions>;
   let torrents: MockTorrent[];
   let categories: Record<string, MockCategory>;
   let tags: string[];
-  let snapshots: Map<number, Json>;
-  let lastRid: number;
+  /** Per session: the last answer, and the one the client is known to have (m_maindataSyncBuf). */
+  let sync: { sentId: number; sent: Json; acceptedId: number; accepted: Json };
+  let failedLogins: number;
   let peerSnapshots: Map<string, Json>;
   let sessions: Set<string>;
   let addCounter: number;
@@ -122,8 +142,8 @@ export function createMockApi(initial: MockOptions = {}) {
     torrents = makeFixtures();
     categories = structuredClone(fixtureCategories);
     tags = [...fixtureTags];
-    snapshots = new Map();
-    lastRid = 0;
+    sync = { sentId: 0, sent: {}, acceptedId: 0, accepted: {} };
+    failedLogins = 0;
     peerSnapshots = new Map();
     sessions = new Set();
     addCounter = 0;
@@ -354,13 +374,19 @@ export function createMockApi(initial: MockOptions = {}) {
 
   function maindata(rid: number): Json {
     const state = fullState();
-    const prev = snapshots.get(rid);
-    const id = (lastRid % 1000000) + 1;
-    lastRid = id;
-    snapshots.set(id, state);
-    // keep the last few snapshots, like qBittorrent keeps the last accepted one
-    for (const key of [...snapshots.keys()]) if (key < id - 5) snapshots.delete(key);
-    if (!rid || !prev) return { rid: id, full_update: true, ...state };
+    if (rid > 0 && sync.sentId === rid) {
+      sync.acceptedId = rid;
+      sync.accepted = sync.sent;
+    }
+    const prev = rid > 0 && sync.sentId > 0 && sync.acceptedId === rid ? sync.accepted : undefined;
+    const id = (sync.sentId % 1000000) + 1;
+    sync.sentId = id;
+    sync.sent = state;
+    if (!prev) {
+      // a full answer fills the buffer of changes, so the confirmed rid would get everything again
+      sync.accepted = { torrents: {}, categories: {}, tags: [], trackers: {}, server_state: {} };
+      return { rid: id, full_update: true, ...state };
+    }
 
     const out: Json = { rid: id };
     const prevTorrents = prev.torrents as Record<string, Json>;
@@ -589,10 +615,14 @@ export function createMockApi(initial: MockOptions = {}) {
     return new URLSearchParams(await req.text());
   }
 
+  /** "SID" until 5.1, since 5.2 with the port of the WebUI (configure in webapplication.cpp). */
+  const cookieName = (req: Request) =>
+    older(options.webapi, "2.11.9") ? "SID" : `QBT_SID_${new URL(req.url).port || 80}`;
+
   function hasSession(req: Request): boolean {
     if (!options.auth) return true;
     const cookie = req.headers.get("cookie") ?? "";
-    return cookie.split(/;\s*/).some((c) => c === `SID=${SID}` && sessions.has(SID));
+    return cookie.split(/;\s*/).some((c) => c === `${cookieName(req)}=${SID}` && sessions.has(SID));
   }
 
   function addTorrent(p: URLSearchParams & { files?: File[] }) {
@@ -669,22 +699,40 @@ export function createMockApi(initial: MockOptions = {}) {
   }
 
   async function handleApi(req: Request, url: URL, endpoint: string): Promise<Response> {
+    const origin = req.headers.get("origin");
+    if (origin && new URL(origin).host !== (req.headers.get("host") ?? url.host)) return text("Unauthorized", 401);
     if (endpoint === "auth/login") {
+      if (req.method !== "POST") return text("Method Not Allowed", 405);
       const p = await params(req, url);
-      if (p.get("username") === "admin" && p.get("password") === "adminadmin") {
-        sessions.add(SID);
-        return new Response("Ok.", {
-          headers: { "set-cookie": `SID=${SID}; HttpOnly; SameSite=Strict; path=/`, "content-type": "text/plain" },
+      // "Ok." and "Fails." with 200 until 5.1; nothing (204) and 401 since (WebAPI 2.11.8, 2.14.0)
+      const plain = older(options.webapi, "2.11.8");
+      const done = (cookie?: string) =>
+        new Response(plain ? "Ok." : null, {
+          status: plain ? 200 : 204,
+          headers: { "content-type": "text/plain", ...(cookie ? { "set-cookie": cookie } : {}) },
         });
+      if (hasSession(req)) return done();
+      if (failedLogins >= MAX_FAILED_LOGINS) {
+        return text("Your IP address has been banned after too many failed authentication attempts.", 403);
       }
-      return text("Unauthorized", 401);
+      if (p.get("username") === "admin" && p.get("password") === "adminadmin") {
+        failedLogins = 0;
+        sessions.add(SID);
+        // the state of sync/maindata belongs to the session
+        sync = { sentId: 0, sent: {}, acceptedId: 0, accepted: {} };
+        return done(`${cookieName(req)}=${SID}; HttpOnly; SameSite=Lax; path=/`);
+      }
+      failedLogins++;
+      return older(options.webapi, "2.14.0") ? text("Fails.") : text("Unauthorized", 401);
     }
     if (!hasSession(req)) return text("Forbidden", 403);
+
+    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
+    if (postOnly.has(endpoint) && req.method !== "POST") return text("Method Not Allowed", 405);
 
     const p = await params(req, url);
     const list = () => selected(p.get("hashes"));
     const ok = () => text("");
-    if (older(options.webapi, endpointSince[endpoint] ?? "0")) return text("Not Found", 404);
 
     switch (endpoint) {
       case "auth/logout":

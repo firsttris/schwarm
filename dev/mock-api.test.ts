@@ -35,4 +35,35 @@ describe("mock qBittorrent", () => {
     expect(delta.torrents[hash].state).toBe("stoppedDL");
     expect(Object.keys(delta.torrents)).toEqual([hash]);
   });
+
+  it("knows only the last confirmed state of a session, so a second tab gets everything", async () => {
+    const api = createMockApi({ frozen: true });
+    const poll = async (rid: number) => (await call(api, `sync/maindata?rid=${rid}`)).json();
+    const a = await poll(0);
+    const b = await poll(0);
+    expect((await poll(b.rid)).full_update).toBeUndefined();
+    expect((await poll(a.rid)).full_update).toBe(true);
+  });
+
+  it("takes actions by POST only, and not from another site", async () => {
+    const api = createMockApi({ frozen: true });
+    expect((await call(api, "torrents/stop?hashes=all")).status).toBe(405);
+    const headers = { origin: "http://evil.example" };
+    expect((await call(api, "torrents/stop", { method: "POST", headers })).status).toBe(401);
+  });
+
+  it("logs in like the qBittorrent it plays", async () => {
+    const login = (password: string) => ({
+      method: "POST",
+      body: new URLSearchParams({ username: "admin", password }),
+    });
+    const now = await call(createMockApi({ auth: true }), "auth/login", login("adminadmin"));
+    expect(now.status).toBe(204);
+    expect(now.headers.get("set-cookie")).toMatch(/^QBT_SID_80=/);
+    const old = createMockApi({ auth: true, webapi: "2.11.2" });
+    expect(await (await call(old, "auth/login", login("x"))).text()).toBe("Fails.");
+    const ok = await call(old, "auth/login", login("adminadmin"));
+    expect([ok.status, await ok.text()]).toEqual([200, "Ok."]);
+    expect(ok.headers.get("set-cookie")).toMatch(/^SID=/);
+  });
 });

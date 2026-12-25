@@ -49,6 +49,7 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: { "/api": `http://localhost:${mockPort}` },
+    // the browser's Host stays, or the mock takes a POST for one from another site, like qBittorrent
+    proxy: { "/api": { target: `http://localhost:${mockPort}`, changeOrigin: false } },
   },
 });
