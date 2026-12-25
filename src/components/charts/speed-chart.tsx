@@ -1,7 +1,7 @@
 import "uplot/dist/uPlot.min.css";
 import { useEffect, useRef } from "react";
 import uPlot from "uplot";
-import type { SpeedSample } from "@/api/queries";
+import type { SpeedSample } from "@/api/speed-history";
 import { formatSpeed } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { rgba, themeRgb } from "./colors";

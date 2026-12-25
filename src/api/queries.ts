@@ -6,6 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import { api, isAuthError, isUnreachable } from "./client";
 import { emptyMaindata, type MaindataState, mergeMaindata, mergePeers, type PeersState } from "./maindata";
 import type { Torrent } from "./schemas";
+import { recordSpeeds } from "./speed-history";
 
 /** Set when qBittorrent answers 403: the login screen takes over until a login succeeds. */
 let loginRequired = false;
@@ -71,35 +72,6 @@ export const pollInterval = (visibleMs: number) => () =>
 
 export const maindataKey = ["maindata"] as const;
 
-/** Download/upload speed history for the charts, the last five minutes. */
-export interface SpeedSample {
-  t: number;
-  dl: number;
-  up: number;
-}
-const HISTORY_MS = 5 * 60 * 1000;
-const history = new Map<string, SpeedSample[]>();
-const GLOBAL = "\u0000global";
-
-function record(state: MaindataState, now = Date.now()) {
-  const push = (key: string, dl: number, up: number) => {
-    let list = history.get(key);
-    if (!list) {
-      list = [];
-      history.set(key, list);
-    }
-    list.push({ t: now, dl, up });
-    while (list.length && list[0]!.t < now - HISTORY_MS) list.shift();
-  };
-  push(GLOBAL, state.serverState.dl_info_speed ?? 0, state.serverState.up_info_speed ?? 0);
-  for (const t of Object.values(state.torrents)) push(t.hash, t.dlspeed, t.upspeed);
-  for (const key of history.keys()) if (key !== GLOBAL && !state.torrents[key]) history.delete(key);
-}
-
-export function speedHistory(hash?: string): SpeedSample[] {
-  return history.get(hash ?? GLOBAL) ?? [];
-}
-
 /**
  * The last state as qBittorrent sent it. Deltas are merged onto this, not onto the cache,
  * so an optimistic patch in the cache (patchTorrents) is replaced by the truth with the
@@ -116,7 +88,7 @@ export function useMaindata(enabled = true) {
     queryFn: async () => {
       const res = await tracked(() => api.maindata(serverMaindata?.rid ?? 0));
       serverMaindata = mergeMaindata(serverMaindata, res);
-      record(serverMaindata);
+      recordSpeeds(serverMaindata);
       return serverMaindata;
     },
     enabled,
