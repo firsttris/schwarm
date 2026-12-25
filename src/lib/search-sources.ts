@@ -21,6 +21,19 @@ export function sourceCategories(enabled: readonly SearchPlugin[], chosen: reado
   return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
 }
 
+/**
+ * What was typed to install plugins: addresses and paths of .py files, separated by spaces.
+ * A path may have spaces itself, so only the end of a .py file or a new address separates.
+ */
+export function pluginSources(text: string): string[] {
+  return text
+    .replace(/(\.py)\s+/gi, "$1\n")
+    .replace(/\s+(?=https?:\/\/)/gi, "\n")
+    .split(/[\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 /** Toggles one plugin in the choice; choosing every enabled plugin is the same as none. */
 export function toggleSource(chosen: readonly string[], name: string, enabledCount: number): string[] {
   const next = chosen.includes(name) ? chosen.filter((n) => n !== name) : [...chosen, name];

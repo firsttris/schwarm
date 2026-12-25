@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SearchPlugin } from "@/api/schemas";
-import { chosenSources, sourceCategories, toggleSource } from "./search-sources";
+import { chosenSources, pluginSources, sourceCategories, toggleSource } from "./search-sources";
 
 const plugin = (name: string, categories: [string, string][]): SearchPlugin => ({
   name,
@@ -38,5 +38,19 @@ describe("search sources", () => {
     expect(toggleSource(["a"], "b", 3)).toEqual(["a", "b"]);
     expect(toggleSource(["a", "b"], "a", 3)).toEqual(["b"]);
     expect(toggleSource(["a"], "b", 2)).toEqual([]);
+  });
+});
+
+describe("plugin sources", () => {
+  it("separates addresses and paths, and keeps spaces inside a path", () => {
+    expect(pluginSources("https://x.org/a.py https://x.org/b.py")).toEqual([
+      "https://x.org/a.py",
+      "https://x.org/b.py",
+    ]);
+    expect(pluginSources(" C:\\My Plugins\\a.py  /srv/my plugins/b.py ")).toEqual([
+      "C:\\My Plugins\\a.py",
+      "/srv/my plugins/b.py",
+    ]);
+    expect(pluginSources("  ")).toEqual([]);
   });
 });
