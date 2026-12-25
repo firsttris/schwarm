@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RssTree } from "@/api/schemas";
-import { collectArticles, flattenRss, markReadInTree, suggestRule } from "./rss";
+import { collectArticles, flattenRss, freeName, markReadInTree, suggestRule } from "./rss";
 
 const feed = (uid: string, articles: { id: string; date: string; isRead?: boolean }[]) => ({
   uid,
@@ -39,6 +39,13 @@ describe("rss", () => {
       name: "Ubuntu 26.04.1 LTS Desktop",
       mustContain: "ubuntu 26.04.1 lts desktop amd64",
     });
+  });
+  it("suggests no signs a rule reads as something else", () => {
+    expect(suggestRule("Show | Folge 1? *neu*").mustContain).toBe("show folge 1 neu");
+  });
+  it("finds a name no rule has", () => {
+    expect(freeName("Ubuntu", ["Debian"])).toBe("Ubuntu");
+    expect(freeName("Ubuntu", ["Ubuntu", "Ubuntu (2)"])).toBe("Ubuntu (3)");
   });
 });
 
