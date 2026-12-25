@@ -31,13 +31,16 @@ export function buildFileTree(files: TorrentFile[]): FileNode[] {
     indices: [],
     children: [],
   };
+  // by kind and path, so a folder with thousands of files is not searched for each of them
+  const known = new Map<string, FileNode>();
   for (const file of files) {
     const parts = file.name.replaceAll("\\", "/").split("/");
     let parent = root;
     parts.forEach((part, i) => {
       const path = parts.slice(0, i + 1).join("/");
       const isFile = i === parts.length - 1;
-      let node = parent.children.find((c) => c.name === part && c.isDir === !isFile);
+      const key = `${isFile ? "file" : "dir"}:${path}`;
+      let node = known.get(key);
       if (!node) {
         node = {
           path,
@@ -50,6 +53,7 @@ export function buildFileTree(files: TorrentFile[]): FileNode[] {
           indices: isFile ? [file.index] : [],
           children: [],
         };
+        known.set(key, node);
         parent.children.push(node);
       }
       parent = node;
@@ -71,7 +75,7 @@ function summarize(node: FileNode): void {
     size += child.size;
     done += child.size * child.progress;
     priorities.add(child.priority);
-    node.indices.push(...child.indices);
+    for (const index of child.indices) node.indices.push(index);
   }
   node.size = size;
   node.progress = size > 0 ? done / size : 1;

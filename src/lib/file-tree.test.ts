@@ -23,4 +23,17 @@ describe("file tree", () => {
     expect(flattenTree(tree, new Set(["S/Subs"])).map((n) => n.name)).toEqual(["S", "Subs", "movie.mkv"]);
     expect(flattenTree(filterTree(tree, "fr")).map((n) => n.name)).toEqual(["S", "Subs", "fr.srt"]);
   });
+  it("takes a folder with very many files", () => {
+    const n = 130_000;
+    const many = Array.from({ length: n }, (_, index) => ({
+      index,
+      name: `big/${index}`,
+      size: 1,
+      progress: 0,
+      priority: 1,
+    }));
+    const [root] = buildFileTree(many);
+    expect(root?.children).toHaveLength(n);
+    expect(root?.indices).toHaveLength(n);
+  });
 });
