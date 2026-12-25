@@ -498,6 +498,38 @@ export function createMockApi(initial: MockOptions = {}) {
     return node;
   }
 
+  /** A rule as qBittorrent keeps it (AutoDownloadRule::fromJsonObject and toJsonObject). */
+  function storedRule(def: Record<string, unknown>): Record<string, unknown> {
+    // the fields of before 4.6 count only without torrentParams
+    const params = (def.torrentParams as Json | undefined) ?? {
+      save_path: def.savePath,
+      category: def.assignedCategory,
+      stopped: def.addPaused,
+    };
+    const { stopped, ...rest } = params as Record<string, unknown>;
+    return {
+      enabled: true,
+      priority: 0,
+      useRegex: false,
+      mustContain: "",
+      mustNotContain: "",
+      episodeFilter: "",
+      lastMatch: "",
+      ignoreDays: 0,
+      smartFilter: false,
+      previouslyMatchedEpisodes: [],
+      ...def,
+      affectedFeeds: typeof def.affectedFeeds === "string" ? [def.affectedFeeds] : (def.affectedFeeds ?? []),
+      torrentParams: {
+        ...rest,
+        category: rest.category ?? "",
+        tags: rest.tags ?? [],
+        save_path: rest.save_path ?? "",
+        ...(typeof stopped === "boolean" ? { stopped } : {}),
+      },
+    };
+  }
+
   function rssParent(path: string): { parent?: MockFolder; name: string } {
     const parts = path.split("\\");
     const name = parts.pop() ?? "";
@@ -1041,6 +1073,10 @@ export function createMockApi(initial: MockOptions = {}) {
         );
       case "search/start": {
         if (options.noPython) return text("Python must be installed to use the Search Engine.", 409);
+        // MAX_CONCURRENT_SEARCHES in searchjobmanager.cpp
+        if ([...searches.values()].filter((job) => !job.stopped).length >= 5) {
+          return text("Unable to create more than 5 concurrent searches.", 409);
+        }
         const wantedPlugins = (p.get("plugins") ?? "enabled").split("|");
         const engines =
           wantedPlugins[0] === "all"
@@ -1194,12 +1230,13 @@ export function createMockApi(initial: MockOptions = {}) {
       case "rss/setRule": {
         const name = p.get("ruleName") ?? "";
         if (!name) return text("Bad Request", 400);
-        rssRules[name] = JSON.parse(p.get("ruleDef") ?? "{}");
+        rssRules[name] = storedRule(JSON.parse(p.get("ruleDef") ?? "{}"));
         return ok();
       }
       case "rss/renameRule": {
+        // an unknown rule or a name that is taken changes nothing, and qBittorrent does not say so
         const rule = rssRules[p.get("ruleName") ?? ""];
-        if (!rule) return text("Conflict", 409);
+        if (!rule || rssRules[p.get("newRuleName") ?? ""]) return ok();
         delete rssRules[p.get("ruleName") ?? ""];
         rssRules[p.get("newRuleName") ?? ""] = rule;
         return ok();
@@ -1241,6 +1278,31 @@ export function createMockApi(initial: MockOptions = {}) {
         return json(prefs);
       case "app/setPreferences": {
         const changes = JSON.parse(p.get("json") ?? "{}") as Record<string, string | number | boolean>;
+        if ("web_ui_username" in changes && !/^[^:]{3,}$/.test(String(changes.web_ui_username))) {
+          return text("WebUI username must be at least 3 characters long", 400);
+        }
+        if ("web_ui_password" in changes && String(changes.web_ui_password).length < 6) {
+          return text("WebUI password must be at least 6 characters long", 400);
+        }
+        // one half of a time is ignored
+        for (const time of ["schedule_from", "schedule_to"]) {
+          if (`${time}_hour` in changes !== `${time}_min` in changes) {
+            delete changes[`${time}_hour`];
+            delete changes[`${time}_min`];
+          }
+        }
+        // a share limit is one number, -1 when it is off; the switch alone turns nothing on
+        for (const limit of ["max_ratio", "max_seeding_time", "max_inactive_seeding_time"]) {
+          if (!(limit in changes) && !(`${limit}_enabled` in changes)) continue;
+          const value = changes[`${limit}_enabled`] === false ? -1 : Number(changes[limit] ?? prefs[limit]);
+          changes[limit] = value;
+          changes[`${limit}_enabled`] = value >= 0;
+        }
+        // the random port is port 0
+        if (changes.random_port === true) changes.listen_port = 0;
+        if ("listen_port" in changes || "random_port" in changes) {
+          changes.random_port = Number(changes.listen_port ?? prefs.listen_port) === 0;
+        }
         for (const [key, value] of Object.entries(changes)) {
           if (key === "web_ui_password" || readOnlyPrefs.has(key)) continue;
           if (key in prefs) prefs[key] = value;
