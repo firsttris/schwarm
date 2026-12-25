@@ -1,10 +1,13 @@
 import { ShieldAlertIcon, ShieldCheckIcon, ShieldXIcon, UnplugIcon } from "lucide-react";
 import { useMaindata, useReachable } from "@/api/queries";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { formatBytes, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+
+const offlineTitle = (odd: boolean) => (odd ? m.offline_odd_title() : m.offline_title());
 
 /**
  * Connection state from sync/maindata → server_state (connection_status, set in
@@ -13,11 +16,11 @@ import { getLocale } from "@/paraglide/runtime.js";
  */
 function useConnection() {
   const { data } = useMaindata();
-  const { reachable, lastAnswer } = useReachable();
+  const { reachable, odd, lastAnswer } = useReachable();
   const s = data?.serverState ?? {};
   const status = reachable ? (s.connection_status ?? (lastAnswer ? "disconnected" : "unknown")) : "disconnected";
   const label = !reachable
-    ? m.offline_title()
+    ? offlineTitle(odd)
     : status === "unknown"
       ? m.connection_unknown()
       : status === "connected"
@@ -82,13 +85,13 @@ export function ConnectionBadge() {
 
 /** In place of an empty list while nothing came from qBittorrent yet. */
 export function NotLoaded() {
-  const { reachable } = useReachable();
-  return <>{reachable ? m.loading_torrents() : m.offline_title()}</>;
+  const { reachable, odd } = useReachable();
+  return <>{reachable ? m.loading_torrents() : offlineTitle(odd)}</>;
 }
 
-/** Above every page while qBittorrent does not answer: the figures below are old. */
+/** Above every page while qBittorrent does not answer, or not as it should: the figures below are old. */
 export function OfflineBanner() {
-  const { reachable, lastAnswer } = useReachable();
+  const { reachable, odd, lastAnswer } = useReachable();
   if (reachable) return null;
   const time = lastAnswer && new Intl.DateTimeFormat(getLocale(), { timeStyle: "short" }).format(lastAnswer);
   return (
@@ -99,9 +102,17 @@ export function OfflineBanner() {
     >
       <UnplugIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
       <div className="flex flex-col gap-0.5">
-        <span className="font-medium">{m.offline_title()}</span>
-        <span className="text-muted-foreground">{time ? m.offline_since({ time }) : m.offline_start()}</span>
+        <span className="font-medium">{offlineTitle(odd)}</span>
+        <span className="text-muted-foreground">
+          {time && `${m.offline_since({ time })} `}
+          {odd ? m.offline_odd_text() : !time && m.offline_start()}
+        </span>
       </div>
+      {odd && (
+        <Button variant="outline" size="sm" className="ml-auto h-11 md:h-8" onClick={() => window.location.reload()}>
+          {m.stopped_reload()}
+        </Button>
+      )}
     </div>
   );
 }

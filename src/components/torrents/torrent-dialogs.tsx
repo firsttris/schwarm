@@ -75,7 +75,7 @@ export function TorrentDialogs({ onRemoved }: { onRemoved?: (hashes: string[]) =
 
   if (dialog?.kind === "limits") {
     return (
-      <WhenUsed active>
+      <WhenUsed active onClose={close}>
         <LimitsDialog torrents={torrents} open onClose={close} />
       </WhenUsed>
     );

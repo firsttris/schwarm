@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { useMaindata } from "@/api/queries";
+import { useLoginRequired, useMaindata } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { newlyFinished } from "@/lib/finished";
 import { formatSpeed } from "@/lib/format";
@@ -32,12 +32,14 @@ export function BrowserStatus() {
   const navigate = useNavigate();
   const seen = useRef(new Map<string, boolean>());
 
+  const loginRequired = useLoginRequired();
   const dl = data?.serverState.dl_info_speed ?? 0;
   const up = data?.serverState.up_info_speed ?? 0;
   useEffect(() => {
-    const speeds = prefs.titleSpeed && (dl > 0 || up > 0) ? `↓ ${formatSpeed(dl)} ↑ ${formatSpeed(up)} · ` : "";
+    const speeds =
+      prefs.titleSpeed && !loginRequired && (dl > 0 || up > 0) ? `↓ ${formatSpeed(dl)} ↑ ${formatSpeed(up)} · ` : "";
     document.title = `${speeds}Schwarm`;
-  }, [prefs.titleSpeed, dl, up]);
+  }, [prefs.titleSpeed, loginRequired, dl, up]);
   useEffect(
     () => () => {
       document.title = "Schwarm";

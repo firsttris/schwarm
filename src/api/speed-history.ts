@@ -36,6 +36,12 @@ export function recordSpeeds(
   }
 }
 
+/** After a logout. */
+export function clearSpeeds() {
+  total = [];
+  busy.clear();
+}
+
 /** Of one torrent or, without a hash, of all together. */
 export function speedHistory(hash?: string): SpeedSample[] {
   if (hash === undefined) return total;

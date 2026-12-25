@@ -1,4 +1,5 @@
-import { expect, openTorrents, test } from "./fixtures";
+import { expect, openTorrents } from "./fixtures";
+import { test } from "./site";
 
 test("installable: manifest with relative start and icons", async ({ page }) => {
   await openTorrents(page);
@@ -40,4 +41,17 @@ test("the service worker never answers the API from its cache", async ({ page })
   });
   expect(cached.length).toBeGreaterThan(5);
   expect(cached.filter((u) => u.includes("/api/"))).toEqual([]);
+});
+
+test("the app shell starts while a reverse proxy can't reach qBittorrent", async ({ page, site }) => {
+  await page.goto(site.url);
+  await expect(page.getByTestId("torrent-row").first()).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  site.down = true;
+  await page.reload();
+  await expect(page.locator("[data-sidebar=sidebar]").getByText("Schwarm")).toBeVisible();
+  await expect(page.getByTestId("offline-banner")).toContainText("qBittorrent antwortet nicht", { timeout: 10_000 });
+  site.down = false;
+  await expect(page.getByTestId("torrent-row").first()).toBeVisible({ timeout: 10_000 });
 });
