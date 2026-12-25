@@ -35,4 +35,15 @@ describe("mock qBittorrent", () => {
     expect(delta.torrents[hash].state).toBe("stoppedDL");
     expect(Object.keys(delta.torrents)).toEqual([hash]);
   });
+
+  it("bans only peers written as qBittorrent reads them", async () => {
+    const api = createMockApi({ frozen: true });
+    const banned = async (peers: string) => {
+      const before = (await (await call(api, "log/peers")).json()).length;
+      await call(api, "transfer/banPeers", { method: "POST", body: new URLSearchParams({ peers }) });
+      return (await (await call(api, `log/peers?last_known_id=${before - 1}`)).json()).map((p: { ip: string }) => p.ip);
+    };
+    expect(await banned("[2001:db8::1]:6881|192.0.2.1:80")).toEqual(["2001:db8::1", "192.0.2.1"]);
+    expect(await banned("2001:db8::1:6881|192.0.2.1|192.0.2.1:0")).toEqual([]);
+  });
 });

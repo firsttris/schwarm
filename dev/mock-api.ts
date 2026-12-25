@@ -120,7 +120,9 @@ export function createMockApi(initial: MockOptions = {}) {
   let tags: string[];
   let snapshots: Map<number, Json>;
   let lastRid: number;
-  let peerSnapshots: Map<string, Json>;
+  /** One answer per session, whichever torrent it was for (generateSyncData in synccontroller.cpp). */
+  let lastPeers: { rid: number; peers: Json };
+  let acceptedPeers: { rid: number; peers: Json };
   let sessions: Set<string>;
   let addCounter: number;
   let altSpeed: boolean;
@@ -154,7 +156,8 @@ export function createMockApi(initial: MockOptions = {}) {
     tags = [...fixtureTags];
     snapshots = new Map();
     lastRid = 0;
-    peerSnapshots = new Map();
+    lastPeers = { rid: 0, peers: {} };
+    acceptedPeers = { rid: 0, peers: {} };
     sessions = new Set();
     addCounter = 0;
     altSpeed = false;
@@ -479,14 +482,16 @@ export function createMockApi(initial: MockOptions = {}) {
 
   function peersOf(t: MockTorrent): Record<string, Json> {
     const out: Record<string, Json> = {};
+    const countries = prefs.resolve_peer_countries === true;
     for (const p of t.peers) {
-      const key = `${p.ip}:${p.port}`;
+      const key = p.ip.includes(":") ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`;
       out[key] = {
         client: p.client,
         peer_id_client: p.client.split(" ")[0],
         connection: p.connection,
-        country: p.country,
-        country_code: p.country_code,
+        // null while countries are not looked up (torrentPeersAction)
+        country: countries ? p.country : null,
+        country_code: countries ? p.country_code : null,
         dl_speed: p.dl_speed,
         up_speed: p.up_speed,
         downloaded: Math.round(p.dl_speed * 300),
@@ -733,11 +738,15 @@ export function createMockApi(initial: MockOptions = {}) {
         if (!t) return text("Not Found", 404);
         const rid = Number(p.get("rid") ?? 0);
         const state = peersOf(t);
-        const key = `${t.hash}:${rid}`;
-        const prev = rid ? peerSnapshots.get(key) : undefined;
-        const id = rid + 1;
-        peerSnapshots.set(`${t.hash}:${id}`, state);
-        if (!prev) return json({ rid: id, full_update: true, show_flags: true, peers: state });
+        const lastRid = rid > 0 ? lastPeers.rid : 0;
+        if (lastRid > 0 && lastRid === rid) acceptedPeers = lastPeers;
+        const full = lastRid === 0 || acceptedPeers.rid !== rid;
+        if (full) acceptedPeers = { rid: 0, peers: {} };
+        const prev = acceptedPeers.peers;
+        const id = lastRid + 1;
+        lastPeers = { rid: id, peers: state };
+        const show_flags = prefs.resolve_peer_countries === true;
+        if (full) return json({ rid: id, full_update: true, show_flags, peers: state });
         const changed: Json = {};
         for (const [k, v] of Object.entries(state)) {
           const d = prev[k] ? diffMap(prev[k] as Json, v) : v;
@@ -1361,14 +1370,16 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "torrents/addPeers":
-        return ok();
+        return (p.get("peers") ?? "").split("|").some((peer) => parsePeer(peer.trim()))
+          ? ok()
+          : text("No valid peers were specified", 400);
       case "transfer/banPeers": {
-        const banned = new Set((p.get("peers") ?? "").split("|"));
-        for (const peer of banned) {
-          const ip = peer.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+        // what is not "ip:port" or "[ip]:port" is skipped without a word (PeerAddress::parse)
+        const banned = new Set((p.get("peers") ?? "").split("|").flatMap((peer) => parsePeer(peer.trim()) ?? []));
+        for (const ip of banned) {
           peerLog.push({ id: peerLog.length, timestamp: now(), ip, blocked: false, reason: "Manually banned" });
         }
-        for (const t of torrents) t.peers = t.peers.filter((x) => !banned.has(`${x.ip}:${x.port}`));
+        for (const t of torrents) t.peers = t.peers.filter((x) => !banned.has(x.ip));
         return ok();
       }
       case "torrents/add":

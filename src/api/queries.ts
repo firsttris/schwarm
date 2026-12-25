@@ -4,7 +4,14 @@ import { toast } from "sonner";
 import { createMemoryStore } from "@/lib/store";
 import { m } from "@/paraglide/messages.js";
 import { api, isAuthError, isUnreachable } from "./client";
-import { emptyMaindata, type MaindataState, mergeMaindata, mergePeers, type PeersState } from "./maindata";
+import {
+  emptyMaindata,
+  type MaindataState,
+  mergeMaindata,
+  mergePeers,
+  nextPeersRid,
+  type PeersState,
+} from "./maindata";
 import type { Torrent } from "./schemas";
 import { recordSpeeds } from "./speed-history";
 
@@ -175,7 +182,7 @@ export function usePeers(hash: string | undefined, active = true) {
     queryKey: ["peers", hash],
     queryFn: async () => {
       const prev = queryClient.getQueryData<PeersState>(["peers", hash]);
-      return mergePeers(prev, await api.torrentPeers(hash!, prev?.rid ?? 0));
+      return mergePeers(prev, await api.torrentPeers(hash!, nextPeersRid(hash!, prev)));
     },
     enabled: !!hash && active,
     structuralSharing: false,

@@ -39,6 +39,30 @@ export type TorrentState = (typeof torrentStates)[number];
 
 const num = z.number();
 const str = z.string();
+/**
+ * Ratio and popularity can be infinite, which JSON has no number for: Qt writes null
+ * (serialize_torrent.cpp guards only the ratio). -1 is how qBittorrent says it elsewhere.
+ */
+const ratioNum = z.pipe(
+  z.nullable(num),
+  z.transform((value) => value ?? -1),
+);
+
+/**
+ * Leaves out the fields that are not what the schema expects instead of refusing the whole
+ * answer: one odd value must not take the list down.
+ */
+function tolerant<T>(schema: z.ZodMiniType<T>) {
+  return z.pipe(
+    z.record(str, z.unknown()),
+    z.transform((value): T => {
+      const parsed = schema.safeParse(value);
+      if (parsed.success) return parsed.data;
+      const odd = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
+      return schema.parse(Object.fromEntries(Object.entries(value).filter(([key]) => !odd.has(key))));
+    }),
+  );
+}
 
 export const torrentSchema = z.looseObject({
   hash: str,
@@ -91,12 +115,12 @@ export const torrentSchema = z.looseObject({
   completed: num,
   connections_count: num,
   connections_limit: num,
-  max_ratio: num,
+  max_ratio: ratioNum,
   max_seeding_time: num,
   max_inactive_seeding_time: num,
-  ratio: num,
+  ratio: ratioNum,
   ratio_limit: num,
-  popularity: num,
+  popularity: ratioNum,
   seeding_time_limit: num,
   inactive_seeding_time_limit: num,
   share_limits_mode: str,
@@ -179,15 +203,15 @@ export type ServerState = z.infer<typeof serverStateSchema>;
 export const maindataResponseSchema = z.looseObject({
   rid: num,
   full_update: z.optional(z.boolean()),
-  torrents: z.optional(z.record(str, torrentDeltaSchema)),
+  torrents: z.optional(z.record(str, tolerant(torrentDeltaSchema))),
   torrents_removed: z.optional(z.array(str)),
-  categories: z.optional(z.record(str, z.partial(categorySchema))),
+  categories: z.optional(z.record(str, tolerant(z.partial(categorySchema)))),
   categories_removed: z.optional(z.array(str)),
   tags: z.optional(z.array(str)),
   tags_removed: z.optional(z.array(str)),
   trackers: z.optional(z.record(str, z.array(str))),
   trackers_removed: z.optional(z.array(str)),
-  server_state: z.optional(serverStateSchema),
+  server_state: z.optional(tolerant(serverStateSchema)),
 });
 export type MaindataResponse = z.infer<typeof maindataResponseSchema>;
 
@@ -217,8 +241,8 @@ export const propertiesSchema = z.partial(
     seeds_total: num,
     peers: num,
     peers_total: num,
-    share_ratio: num,
-    popularity: num,
+    share_ratio: ratioNum,
+    popularity: ratioNum,
     availability: num,
     reannounce: num,
     total_size: num,
@@ -293,8 +317,9 @@ export const peerSchema = z.partial(
   z.looseObject({
     client: str,
     connection: str,
-    country: z.optional(str),
-    country_code: z.optional(str),
+    /** null while qBittorrent does not look up countries (resolve_peer_countries). */
+    country: z.nullable(str),
+    country_code: z.nullable(str),
     dl_speed: num,
     up_speed: num,
     downloaded: num,
@@ -304,6 +329,8 @@ export const peerSchema = z.partial(
     flags_desc: z.optional(str),
     ip: str,
     port: num,
+    /** An I2P peer has this instead of ip and port. */
+    i2p_dest: str,
     progress: num,
     relevance: num,
     peer_id_client: z.optional(str),
@@ -315,7 +342,7 @@ export const torrentPeersResponseSchema = z.looseObject({
   rid: num,
   full_update: z.optional(z.boolean()),
   show_flags: z.optional(z.boolean()),
-  peers: z.optional(z.record(str, peerSchema)),
+  peers: z.optional(z.record(str, tolerant(peerSchema))),
   peers_removed: z.optional(z.array(str)),
 });
 

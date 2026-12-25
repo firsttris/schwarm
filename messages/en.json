@@ -444,6 +444,7 @@
   "peers_add_title": "Add peers",
   "peers_ban": "Ban",
   "peers_connected": "Connected",
+  "peers_failed": "The peers could not be loaded.",
   "peers_flags": "Flags: D you download from it, U it downloads from you, E encrypted, I incoming, P µTP.",
   "peers_incoming": "Incoming",
   "peers_none": "No peers connected right now.",

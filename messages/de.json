@@ -444,6 +444,7 @@
   "peers_add_title": "Peers hinzufügen",
   "peers_ban": "Sperren",
   "peers_connected": "Verbunden",
+  "peers_failed": "Die Peers konnten nicht geladen werden.",
   "peers_flags": "Flags: D lädt von dir, U lädt zu dir, E verschlüsselt, I eingehend, P µTP.",
   "peers_incoming": "Eingehend",
   "peers_none": "Gerade keine Peers verbunden.",

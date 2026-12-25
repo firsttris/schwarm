@@ -133,3 +133,27 @@ test("row menu toggles an advanced option and tags", async ({ page }) => {
   await expect(row(page, "debian")).toBeVisible();
   await expect(page.getByTestId("torrent-row")).toHaveCount(3);
 });
+
+test("one odd value in a torrent does not take the list down", async ({ page }) => {
+  await page.route("**/api/v2/sync/maindata*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    // infinite is null in JSON (popularity); and something no version sends today
+    for (const t of Object.values<Record<string, unknown>>(json.torrents ?? {})) {
+      t.popularity = null;
+      t.last_activity = "unbekannt";
+    }
+    await route.fulfill({ response, json });
+  });
+  await openTorrents(page);
+  await expect(page.getByTestId("torrent-row")).toHaveCount(10);
+});
+
+test("leaves out names with an excluded word", async ({ page }) => {
+  await openTorrents(page);
+  await page.getByTestId("torrent-filter").fill("iso");
+  const all = await page.getByTestId("torrent-row").count();
+  await page.getByTestId("torrent-filter").fill("iso -cinnamon");
+  await expect(page.getByTestId("torrent-row")).toHaveCount(all - 1);
+  await expect(row(page, "linuxmint")).toHaveCount(0);
+});

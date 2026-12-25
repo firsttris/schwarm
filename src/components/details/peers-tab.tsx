@@ -2,7 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
-import type { Peer } from "@/api/maindata";
+import { peerAddress } from "@/api/maindata";
 import { usePeers, useRunAction } from "@/api/queries";
 import type { Torrent } from "@/api/schemas";
 import { Badge } from "@/components/ui/badge";
@@ -15,11 +15,9 @@ import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { InputDialog, type InputDialogState } from "./input-dialog";
 
-const address = (p: Peer) => (p.ip.includes(":") ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`);
-
 /** Tab "Peers" (Peers.dc.html): sync/torrentPeers, add peers, ban, copy IP:port. */
 export function PeersTab({ t }: { t: Torrent }) {
-  const { data, isPending } = usePeers(t.hash);
+  const { data, isPending, error } = usePeers(t.hash);
   const run = useRunAction();
   const [selected, setSelected] = useState<string | null>(null);
   const [dialog, setDialog] = useState<InputDialogState | null>(null);
@@ -31,6 +29,12 @@ export function PeersTab({ t }: { t: Torrent }) {
   const current = selected ? data?.peers[selected] : undefined;
 
   if (isPending) return <Skeleton className="h-48 w-full" />;
+  if (error && !data)
+    return (
+      <p role="alert" className="py-8 text-center text-muted-foreground text-sm">
+        {m.peers_failed()}
+      </p>
+    );
 
   const addPeers = () =>
     setDialog({
@@ -82,7 +86,7 @@ export function PeersTab({ t }: { t: Torrent }) {
               selected === p.key && "bg-muted hover:bg-muted",
             )}
           >
-            <Badge variant="outline" className="justify-center px-1 uppercase" title={p.country}>
+            <Badge variant="outline" className="justify-center px-1 uppercase" title={p.country ?? undefined}>
               {p.country_code || "–"}
             </Badge>
             <span className="flex min-w-0 flex-col gap-1.5">
@@ -93,8 +97,12 @@ export function PeersTab({ t }: { t: Torrent }) {
                 </span>
               </span>
               <span className="flex items-center gap-2">
-                <span className="font-mono text-muted-foreground text-xs">{p.ip}</span>
-                <Progress value={percentValue(p.progress)} className="h-1.5 flex-1" aria-label={m.col_progress()} />
+                <span className="min-w-0 truncate font-mono text-muted-foreground text-xs">{p.ip ?? p.i2p_dest}</span>
+                <Progress
+                  value={percentValue(p.progress)}
+                  className="h-1.5 min-w-10 flex-1"
+                  aria-label={m.col_progress()}
+                />
                 <span className="w-9 text-right text-muted-foreground text-xs tabular-nums">
                   {formatPercent(p.progress)}
                 </span>
@@ -112,31 +120,36 @@ export function PeersTab({ t }: { t: Torrent }) {
         <div className="flex items-center gap-2 rounded-lg border py-2 pr-2 pl-3 text-sm">
           <span className="min-w-0 flex-1 truncate">
             <span className="text-muted-foreground">{m.peers_selected()}</span>{" "}
-            <span className="font-mono">{address(current)}</span>
+            <span className="font-mono">{peerAddress(current)}</span>
           </span>
           <Button
             variant="outline"
             size="sm"
             onClick={async () =>
-              (await copyText(address(current))) ? toast.success(m.toast_copied()) : toast.error(m.toast_copy_failed())
+              (await copyText(peerAddress(current)))
+                ? toast.success(m.toast_copied())
+                : toast.error(m.toast_copy_failed())
             }
           >
             {m.copy()}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={() => {
-              setSelected(null);
-              void run(() => api.banPeers([`${current.ip}:${current.port}`]), {
-                success: m.toast_peer_banned(),
-                invalidate: [["peers", t.hash]],
-              });
-            }}
-          >
-            {m.peers_ban()}
-          </Button>
+          {/* qBittorrent bans IP addresses only (banPeersAction) */}
+          {current.ip && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={() => {
+                setSelected(null);
+                void run(() => api.banPeers([peerAddress(current)]), {
+                  success: m.toast_peer_banned(),
+                  invalidate: [["peers", t.hash]],
+                });
+              }}
+            >
+              {m.peers_ban()}
+            </Button>
+          )}
         </div>
       )}
       <p className="text-[13px] text-muted-foreground">{m.peers_flags()}</p>
