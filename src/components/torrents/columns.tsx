@@ -50,6 +50,9 @@ export const statusIcon: Record<StatusKind, LucideIcon> = {
   error: CircleAlertIcon,
 };
 
+// One for all: localeCompare with options builds its rules anew for every comparison
+const byName = new Intl.Collator(undefined, { numeric: true });
+
 const kindOrder: StatusKind[] = [
   "downloading",
   "metadata",
@@ -206,7 +209,7 @@ export function torrentColumns(opts: {
       accessorFn: (t) => t.name,
       enableHiding: false,
       meta: { label: () => m.col_name() },
-      sortingFn: (a, b) => a.original.name.localeCompare(b.original.name, undefined, { numeric: true }),
+      sortingFn: (a, b) => byName.compare(a.original.name, b.original.name),
       header: ({ column }) => <SortHeader column={column} label={m.col_name()} />,
       cell: ({ row }) => (
         <span className="flex min-w-0 items-center gap-2">

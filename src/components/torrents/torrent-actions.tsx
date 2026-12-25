@@ -92,8 +92,10 @@ export function useTorrentActions() {
       const hashes = torrents.filter((t) => t.f_l_piece_prio !== value).map((t) => t.hash);
       return hashes.length ? run(() => api.toggleFirstLastPiecePrio(hashes)) : undefined;
     },
-    exportTorrents: (torrents: Torrent[]) => {
-      for (const t of torrents) {
+    /** One after another: Chrome drops all but ten downloads that start at once (exportTorrentFN in mocha-init.js). */
+    exportTorrents: async (torrents: Torrent[]) => {
+      for (const [i, t] of torrents.entries()) {
+        if (i > 0) await new Promise((done) => setTimeout(done, 200));
         const a = document.createElement("a");
         a.href = api.exportUrl(t.hash);
         a.download = `${t.name}.torrent`;
