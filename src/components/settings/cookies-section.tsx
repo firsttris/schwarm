@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { m } from "@/paraglide/messages.js";
-import { SectionShell } from "./pref-sections";
+import { LoadFailed, SectionShell } from "./pref-sections";
 
 const cookiesKey = ["cookies"];
 
@@ -99,7 +99,8 @@ export function CookiesSection() {
     const clean = list
       .filter((c) => c.name.trim() && c.domain.trim())
       .map(({ expirationDate, ...c }) => (expirationDate && expirationDate > 0 ? { ...c, expirationDate } : c));
-    await run(() => api.setCookies(clean), { success: m.toast_cookies_saved() });
+    const done = await run(() => api.setCookies(clean), { success: m.toast_cookies_saved() });
+    if (done === undefined) return;
     await queryClient.invalidateQueries({ queryKey: cookiesKey });
     setDraft(undefined);
   };
@@ -108,6 +109,8 @@ export function CookiesSection() {
     <SectionShell title={m.cookies_title()} text={m.cookies_text()}>
       {query.isPending ? (
         <Skeleton className="h-40 w-full" />
+      ) : !query.data ? (
+        <LoadFailed retry={() => void query.refetch()} />
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col divide-y rounded-lg border" data-testid="cookie-list">

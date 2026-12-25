@@ -64,11 +64,20 @@ export function plainText(html: string | undefined): string {
   return (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
+/** The name, or with a number behind it when a rule has it already: "Ubuntu (2)". */
+export function freeName(name: string, taken: Iterable<string>): string {
+  const names = new Set(taken);
+  let free = name;
+  for (let n = 2; names.has(free); n++) free = `${name} (${n})`;
+  return free;
+}
+
 /** A rule suggestion from an article title: the words without numbers in brackets and file endings. */
 export function suggestRule(title: string): { name: string; mustContain: string } {
   const words = title
     .replace(/\.(iso|mkv|mp4|torrent)$/i, "")
-    .replace(/[()[\]]/g, " ")
+    // also what a rule would read as "or" and as wildcards
+    .replace(/[()[\]|*?]/g, " ")
     .split(/\s+/)
     .filter((w) => w && !/^\d+p$/i.test(w));
   return { name: words.slice(0, 4).join(" "), mustContain: words.join(" ").toLowerCase() };

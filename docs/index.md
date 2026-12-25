@@ -101,7 +101,7 @@ ones one level deeper.
 
     ---
 
-    The common options in plain words, all 240 options in one searchable list, VPN aware.
+    The common options in plain words, all 242 options in one searchable list, VPN aware.
 
 </div>
 

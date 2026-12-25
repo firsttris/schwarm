@@ -482,7 +482,8 @@ export const rssRuleSchema = z.looseObject({
         category: z.optional(str),
         tags: z.optional(z.array(str)),
         save_path: z.optional(str),
-        stopped: z.optional(z.boolean()),
+        /** null or missing: as in the settings (addtorrentparams.cpp, getOptionalBool). */
+        stopped: z.optional(z.nullable(z.boolean())),
       }),
     ),
     {},

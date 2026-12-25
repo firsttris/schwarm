@@ -177,13 +177,13 @@ The pictures follow the colour scheme of this page: switch it with the button at
 </figure>
 
 <figure markdown class="only-light">
-![All 240 options, searchable](screenshots/desktop-settings-all-light.png)
-<figcaption>All 240 options, searchable</figcaption>
+![All 242 options, searchable](screenshots/desktop-settings-all-light.png)
+<figcaption>All 242 options, searchable</figcaption>
 </figure>
 
 <figure markdown class="only-dark">
-![All 240 options, searchable](screenshots/desktop-settings-all-dark.png)
-<figcaption>All 240 options, searchable</figcaption>
+![All 242 options, searchable](screenshots/desktop-settings-all-dark.png)
+<figcaption>All 242 options, searchable</figcaption>
 </figure>
 
 <figure markdown class="only-light">

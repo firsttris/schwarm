@@ -122,3 +122,58 @@ test("phone: search results as a list @phone", async ({ page }) => {
       .first(),
   ).toBeVisible();
 });
+
+test("a search that is gone in qBittorrent ends and keeps its results", async ({ page }) => {
+  await page.goto("./#/search");
+  let gone = false;
+  await page.route("**/search/results*", async (r) => {
+    if (gone) return r.fulfill({ status: 404, body: "" });
+    const res = await r.fetch();
+    return r.fulfill({ json: { ...(await res.json()), status: "Running" } });
+  });
+  await page.getByLabel("Suchbegriff").fill("ubuntu");
+  await page.getByRole("button", { name: "Suchen" }).click();
+  await expect(page.getByTestId("search-status")).toContainText("8 ");
+  await expect(page.getByRole("button", { name: "Stoppen" })).toBeVisible();
+  gone = true;
+  await expect(page.getByRole("button", { name: "Suchen" })).toBeVisible();
+  await expect(page.getByTestId("search-status")).toHaveText("8 Ergebnisse");
+});
+
+test("says when too many searches are running", async ({ page }) => {
+  for (let i = 0; i < 5; i++) await page.request.post("./api/v2/search/start", { form: { pattern: "ubuntu" } });
+  await page.goto("./#/search");
+  await page.getByLabel("Suchbegriff").fill("ubuntu");
+  await page.getByRole("button", { name: "Suchen" }).click();
+  await expect(page.getByRole("alert")).toContainText("zu viele Suchen");
+});
+
+for (const phone of [false, true]) {
+  test(`renders only the rows on screen of thousands of results${phone ? " @phone" : ""}`, async ({ page }) => {
+    await page.route("**/search/results*", (r) => {
+      const offset = Number(new URL(r.request().url()).searchParams.get("offset"));
+      const all = Array.from({ length: 3000 }, (_, i) => ({
+        fileName: `Result ${i}`,
+        fileUrl: `https://x.org/${i}`,
+        fileSize: i * 1e6,
+        nbSeeders: i,
+        nbLeechers: 1,
+        engineName: "Archive.org",
+        siteUrl: "https://x.org",
+        descrLink: `https://x.org/d/${i}`,
+        pubDate: 1700000000,
+      }));
+      return r.fulfill({ json: { status: "Stopped", total: 3000, results: all.slice(offset) } });
+    });
+    await page.goto("./#/search");
+    await page.getByLabel("Suchbegriff").fill("ubuntu");
+    await page.getByRole("button", { name: "Suchen" }).click();
+    const links = page.getByTestId("search-results").getByRole("link");
+    await expect(links.first()).toHaveText("Result 2999");
+    expect(await links.count()).toBeLessThan(60);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(links.last()).toHaveText("Result 0");
+    await expect(links.last()).toBeInViewport();
+    expect(await links.count()).toBeLessThan(60);
+  });
+}

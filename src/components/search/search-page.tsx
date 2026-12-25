@@ -1,14 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowDownUpIcon,
-  ArrowDownWideNarrowIcon,
-  ArrowUpNarrowWideIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CirclePlusIcon,
-  DownloadIcon,
   LoaderCircleIcon,
   PuzzleIcon,
   SearchIcon,
@@ -16,7 +12,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useMemo, useState } from "react";
 import { ApiError, api } from "@/api/client";
-import { authState, useMaindata } from "@/api/queries";
+import { authState, useMaindata, useRunAction } from "@/api/queries";
 import type { SearchPlugin, SearchResult } from "@/api/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,20 +23,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { openAddDialog } from "@/lib/add-dialog";
-import { formatBytes, formatNumber, formatRelative } from "@/lib/format";
+import { formatBytes, formatNumber } from "@/lib/format";
 import { chosenSources, sourceCategories, toggleSource } from "@/lib/search-sources";
 import { createMemoryStore, createStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { PageHeader } from "../page-header";
 import { FacetedFilter } from "../torrents/faceted-filter";
+import { SearchResults, type SortKey } from "./search-results";
 
 /** The running or last search; kept while the user visits other pages. */
 interface SearchState {
   id?: number;
   pattern: string;
   category: string;
-  error?: "python" | "failed";
+  error?: "python" | "busy" | "failed";
 }
 const searchStore = createMemoryStore<SearchState>({ pattern: "", category: "all" });
 
@@ -52,6 +49,15 @@ interface Accumulated {
   results: SearchResult[];
 }
 
+/** qBittorrent does not know the search any more (searchcontroller.cpp). */
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
+
+/** Why a search did not start: both reasons are a 409 with a text (startAction). */
+function startError(error: unknown): SearchState["error"] {
+  if (!(error instanceof ApiError) || error.status !== 409) return "failed";
+  return /python/i.test(error.message) ? "python" : /concurrent/i.test(error.message) ? "busy" : "failed";
+}
+
 /** search/results is fetched from the last offset, every second while the search runs. */
 function useSearchResults(id: number | undefined) {
   const queryClient = useQueryClient();
@@ -59,8 +65,14 @@ function useSearchResults(id: number | undefined) {
     queryKey: ["search", id],
     queryFn: async (): Promise<Accumulated> => {
       const prev = queryClient.getQueryData<Accumulated>(["search", id]);
-      const res = await api.searchResults(id!, prev?.results.length ?? 0);
-      return { status: res.status, results: [...(prev?.results ?? []), ...res.results] };
+      try {
+        const res = await api.searchResults(id!, prev?.results.length ?? 0);
+        return { status: res.status, results: [...(prev?.results ?? []), ...res.results] };
+      } catch (error) {
+        // the search is gone, e.g. after a restart of qBittorrent: what was found stays
+        if (isGone(error)) return { status: "Stopped", results: prev?.results ?? [] };
+        throw error;
+      }
     },
     enabled: id !== undefined,
     refetchInterval: (q) => (q.state.data?.status === "Stopped" ? false : 1000),
@@ -71,37 +83,6 @@ function useSearchResults(id: number | undefined) {
 
 export function useSearchPlugins() {
   return useQuery({ queryKey: ["searchPlugins"], queryFn: api.searchPlugins, staleTime: 30_000 });
-}
-
-type SortKey = "name" | "size" | "seeds" | "peers" | "engine" | "date";
-
-function SortButton({
-  label,
-  k,
-  sort,
-  onSort,
-  right,
-}: {
-  label: string;
-  k: SortKey;
-  sort: { key: SortKey; desc: boolean } | null;
-  onSort: (k: SortKey) => void;
-  right?: boolean;
-}) {
-  const active = sort?.key === k;
-  const Icon = !active ? ArrowDownUpIcon : sort.desc ? ArrowDownWideNarrowIcon : ArrowUpNarrowWideIcon;
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn("-mx-3 h-8", right && "flex-row-reverse", !active && "[&_svg]:opacity-0 hover:[&_svg]:opacity-100")}
-      onClick={() => onSort(k)}
-      aria-label={m.sort_by({ column: label })}
-    >
-      {label}
-      <Icon className="size-3.5 text-muted-foreground" aria-hidden />
-    </Button>
-  );
 }
 
 /** Mind. Seeds and size range, client-side filters of the results. */
@@ -251,6 +232,7 @@ export function SearchPage() {
   const { data: main } = useMaindata();
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
+  const run = useRunAction();
   const [pattern, setPattern] = useState(state.pattern);
   const [busy, setBusy] = useState(false);
   const [engineFilter, setEngineFilter] = useState<string[]>([]);
@@ -285,7 +267,7 @@ export function SearchPage() {
       searchStore.set({
         ...next,
         id: undefined,
-        error: error instanceof ApiError && error.status === 409 ? "python" : "failed",
+        error: startError(error),
       });
     } finally {
       setBusy(false);
@@ -293,8 +275,15 @@ export function SearchPage() {
   };
 
   const stop = () => {
-    if (state.id === undefined) return;
-    void api.searchStop(state.id).then(() => queryClient.invalidateQueries({ queryKey: ["search", state.id] }));
+    const { id } = state;
+    if (id === undefined) return;
+    void run(
+      () =>
+        api.searchStop(id).catch((error) => {
+          if (!isGone(error)) throw error;
+        }),
+      { invalidate: [["search", id]] },
+    );
   };
 
   const inList = useMemo(() => {
@@ -352,43 +341,6 @@ export function SearchPage() {
 
   const total = results.data?.results.length ?? 0;
   const GB = 1000 * 1000 * 1000;
-
-  const action = (r: SearchResult) =>
-    inList(r) ? (
-      <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <CheckIcon className="size-4" aria-hidden />
-        {m.search_in_list()}
-      </span>
-    ) : (
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => download(r)}
-        aria-label={m.search_download_name({ name: r.fileName })}
-      >
-        <DownloadIcon />
-        {m.search_download()}
-      </Button>
-    );
-
-  const nameCell = (r: SearchResult) => (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      {r.descrLink ? (
-        <a
-          href={r.descrLink}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="truncate font-medium hover:underline"
-          title={m.search_open_description()}
-        >
-          {r.fileName}
-        </a>
-      ) : (
-        <span className="truncate font-medium">{r.fileName}</span>
-      )}
-      <span className="text-[13px] text-muted-foreground">{formatRelative(r.pubDate)}</span>
-    </span>
-  );
 
   return (
     <>
@@ -469,7 +421,11 @@ export function SearchPage() {
             {state.error && (
               <p role="alert" className="flex items-center gap-2 text-destructive text-sm">
                 <CircleAlertIcon className="size-4" aria-hidden />
-                {state.error === "python" ? m.search_python() : m.search_failed()}
+                {state.error === "python"
+                  ? m.search_python()
+                  : state.error === "busy"
+                    ? m.search_too_many()
+                    : m.search_failed()}
               </p>
             )}
 
@@ -506,78 +462,14 @@ export function SearchPage() {
                   </span>
                 </div>
 
-                {isMobile ? (
-                  <div className="-mx-4 border-t" data-testid="search-results">
-                    {rows.map((r) => (
-                      <div key={r.fileUrl + r.engineName} className="flex flex-col gap-2 border-b px-4 py-3">
-                        {nameCell(r)}
-                        <div className="flex items-center justify-between gap-3 text-[13px] tabular-nums">
-                          <span className="text-muted-foreground">
-                            {formatBytes(r.fileSize)} ·{" "}
-                            {m.search_seeds_peers({
-                              seeds: formatNumber(Math.max(0, r.nbSeeders)),
-                              peers: formatNumber(Math.max(0, r.nbLeechers)),
-                            })}{" "}
-                            · {r.engineName}
-                          </span>
-                          {action(r)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto rounded-lg border">
-                    <table className="w-full min-w-[760px] text-sm tabular-nums" data-testid="search-results">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="h-10 px-3 text-left font-medium">
-                            <SortButton label={m.col_name()} k="name" sort={sort} onSort={onSort} />
-                          </th>
-                          <th className="h-10 w-24 px-2 text-right font-medium">
-                            <SortButton label={m.col_size()} k="size" sort={sort} onSort={onSort} right />
-                          </th>
-                          <th className="h-10 w-24 px-2 text-right font-medium">
-                            <SortButton label={m.col_seeds()} k="seeds" sort={sort} onSort={onSort} right />
-                          </th>
-                          <th className="h-10 w-24 px-2 text-right font-medium">
-                            <SortButton label={m.col_peers()} k="peers" sort={sort} onSort={onSort} right />
-                          </th>
-                          <th className="h-10 w-44 px-2 text-left font-medium">
-                            <SortButton label={m.search_source()} k="engine" sort={sort} onSort={onSort} />
-                          </th>
-                          <th className="h-10 w-32 px-3">
-                            <span className="sr-only">{m.actions()}</span>
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((r) => (
-                          <tr key={r.fileUrl + r.engineName} className="border-b last:border-b-0 hover:bg-muted/50">
-                            <td className="max-w-0 px-3 py-2">{nameCell(r)}</td>
-                            <td className="px-2 text-right">{r.fileSize >= 0 ? formatBytes(r.fileSize) : "–"}</td>
-                            <td className="px-2 text-right font-medium">
-                              {r.nbSeeders >= 0 ? formatNumber(r.nbSeeders) : "–"}
-                            </td>
-                            <td className="px-2 text-right text-muted-foreground">
-                              {r.nbLeechers >= 0 ? formatNumber(r.nbLeechers) : "–"}
-                            </td>
-                            <td className="px-2">
-                              <Badge variant="outline">{r.engineName}</Badge>
-                            </td>
-                            <td className="px-3 text-right">{action(r)}</td>
-                          </tr>
-                        ))}
-                        {rows.length === 0 && (
-                          <tr>
-                            <td colSpan={6} className="h-24 text-center text-muted-foreground">
-                              {running ? m.search_waiting() : m.no_results()}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                <SearchResults
+                  rows={rows}
+                  running={running}
+                  inList={inList}
+                  onDownload={download}
+                  sort={sort}
+                  onSort={onSort}
+                />
               </>
             )}
 
