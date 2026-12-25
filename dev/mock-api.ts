@@ -1243,6 +1243,10 @@ export function createMockApi(initial: MockOptions = {}) {
         const changes = JSON.parse(p.get("json") ?? "{}") as Record<string, string | number | boolean>;
         for (const [key, value] of Object.entries(changes)) {
           if (key === "web_ui_password" || readOnlyPrefs.has(key)) continue;
+          // the hour and the minute of the schedule count only together (setPreferencesAction)
+          const other =
+            /^schedule_(from|to)_/.test(key) && key.replace(/hour$|min$/, (part) => (part === "min" ? "hour" : "min"));
+          if (other && !(other in changes)) continue;
           if (key in prefs) prefs[key] = value;
           if (key === "current_network_interface") prefs.current_interface_name = String(value);
         }
