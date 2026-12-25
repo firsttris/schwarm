@@ -196,7 +196,10 @@ export function TorrentsPage() {
   const phoneStatus = search.status ?? "all";
 
   const details = (
-    <WhenUsed active={!!search.torrent}>
+    <WhenUsed
+      active={!!search.torrent}
+      onClose={() => navigate({ search: (prev) => ({ ...prev, torrent: undefined }) })}
+    >
       <TorrentDetails hash={search.torrent} />
     </WhenUsed>
   );
