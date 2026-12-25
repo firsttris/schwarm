@@ -24,6 +24,17 @@ describe("changes to the settings", () => {
     expect(changeField({}, server, "random_port", false)).toEqual({ random_port: false, listen_port: 6881 });
   });
 
+  it("keeps the port and its random switch in step", () => {
+    const server = { random_port: true, listen_port: 0 };
+    const off = changeField({}, server, "random_port", false);
+    expect(changeField(off, server, "random_port", true)).toEqual({});
+    expect(changeField({}, server, "listen_port", 7000)).toEqual({ random_port: false, listen_port: 7000 });
+    expect(changeField(off, server, "listen_port", 0)).toEqual({});
+    const fixed = { random_port: false, listen_port: 6881 };
+    const typed = changeField({}, fixed, "listen_port", 7000);
+    expect(changeField(typed, fixed, "random_port", true)).toEqual({ random_port: true });
+  });
+
   it("drops a change that is back at the value, and an emptied password", () => {
     expect(changeField({ save_path: "/a" }, { save_path: "/" }, "save_path", "/")).toEqual({});
     expect(changeField({ web_ui_password: "x" }, {}, "web_ui_password", "")).toEqual({});

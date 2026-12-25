@@ -30,7 +30,7 @@ export function withPartners(changes: Changes, server: Changes | undefined): Rec
     for (const key of pair) if (!(key in out) && server && key in server) out[key] = server[key];
   }
   // setPreferencesAction takes the random port first: typing a port ends it
-  if ("listen_port" in changes && !("random_port" in changes)) delete out.random_port;
+  if ("listen_port" in changes && changes.random_port !== true) delete out.random_port;
   return out;
 }
 
@@ -56,8 +56,9 @@ export function changeField(changes: Changes, server: Changes | undefined, key: 
   if (limit && next === true && !(Number(copy[limit.value] ?? server?.[limit.value]) >= 0)) {
     put(limit.value, limit.start);
   } else if (limit && next === false) delete copy[limit.value];
-  if (key === "listen_port") delete copy.random_port;
-  // port 0 is the random one (preferencesAction); 6881 is the usual fixed port
+  // port 0 is the random one (preferencesAction), so each follows the other; 6881 is the usual fixed port
+  if (key === "listen_port") put("random_port", next === 0);
+  if (key === "random_port" && next === true) delete copy.listen_port;
   if (key === "random_port" && next === false && !(copy.listen_port ?? server?.listen_port)) put("listen_port", 6881);
   return copy;
 }
