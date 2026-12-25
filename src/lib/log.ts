@@ -28,6 +28,32 @@ export function appendLog<T extends { id: number }>(list: T[], next: T[], keep =
   return merged.length > keep ? merged.slice(merged.length - keep) : merged;
 }
 
+/**
+ * Reads log/main or log/peers bit by bit: each call asks for what is new and gives the whole list.
+ * After a restart qBittorrent counts from 0 again and has nothing after a higher id
+ * (Logger::getMessages in src/base/logger.cpp), which looks like "nothing new". So the last known
+ * entry is asked for again: when it does not come back as it was, the log is another one.
+ */
+export function createLogReader<T extends { id: number }>(ask: (lastKnownId: number) => Promise<T[]>) {
+  let list: T[] = [];
+  return async (): Promise<T[]> => {
+    const last = list.at(-1);
+    if (last) {
+      const next = await ask(last.id - 1);
+      const first = next.find((entry) => entry.id >= last.id);
+      if (first && (first.id > last.id || JSON.stringify(first) === JSON.stringify(last))) {
+        list = appendLog(
+          list,
+          next.filter((entry) => entry.id > last.id),
+        );
+        return list;
+      }
+    }
+    list = appendLog([], await ask(-1));
+    return list;
+  };
+}
+
 /** Messages of the chosen levels that contain the text, newest first. */
 export function filterLog(list: LogMessage[], levels: LogLevel[], query: string): LogMessage[] {
   const mask = levels.reduce((sum, level) => sum | bits[level], 0);

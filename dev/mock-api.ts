@@ -80,6 +80,36 @@ const older = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true
 
 type Json = Record<string, unknown>;
 
+/** Logger::getMessages and getPeers (src/base/logger.cpp): by count, so a too high id gives nothing. */
+function logAfter<T>(list: T[], lastKnownId: string | null): T[] {
+  const last = Number.parseInt(lastKnownId ?? "", 10);
+  const diff = list.length - last - 1;
+  if (Number.isNaN(last) || last === -1 || diff >= list.length) return list;
+  return diff <= 0 ? [] : list.slice(-diff);
+}
+
+/** Like QUrl::fromPercentEncoding: what is no escape stays as it is. */
+const percentDecoded = (value: string) =>
+  value.replace(/(?:%[\da-f]{2})+/gi, (escapes) =>
+    new TextDecoder().decode(Uint8Array.from(escapes.slice(1).split("%"), (hex) => Number.parseInt(hex, 16))),
+  );
+
+/**
+ * Decoded once more and parsed strictly, kept as QUrl::toString() gives it (spaces unescaped);
+ * undefined is a 400 (validateWebSeedUrl in torrentscontroller.cpp). */
+function webSeedUrl(param: string): string | undefined {
+  const url = percentDecoded(param);
+  return /^(https?|ftp):\/\/[^\s"<>\\^`{|}]+$/i.test(url) && !/%(?![\da-f]{2})/i.test(url)
+    ? url.replaceAll("%20", " ")
+    : undefined;
+}
+
+/** The IP of "ip:port" or "[ip]:port", else undefined (src/base/bittorrent/peeraddress.cpp). */
+function parsePeer(address: string): string | undefined {
+  const [, v6, v4, port] = /^(?:\[([\da-f:.]+)\]|([\d.]+)):(\d+)$/i.exec(address) ?? [];
+  return Number(port) > 0 && Number(port) < 65536 ? (v6 ?? v4) : undefined;
+}
+
 const MAX_ETA = 8640000;
 const SID = "mock-session";
 
@@ -1389,12 +1419,10 @@ export function createMockApi(initial: MockOptions = {}) {
         return ok();
       }
       case "log/main": {
-        const last = Number(p.get("last_known_id") ?? -1);
-        return json(logMessages.filter((msg) => msg.id > (Number.isNaN(last) ? -1 : last)));
+        return json(logAfter(logMessages, p.get("last_known_id")));
       }
       case "log/peers": {
-        const last = Number(p.get("last_known_id") ?? -1);
-        return json(peerLog.filter((peer) => peer.id > (Number.isNaN(last) ? -1 : last)));
+        return json(logAfter(peerLog, p.get("last_known_id")));
       }
       case "torrentcreator/addTask": {
         if (!p.get("sourcePath")) return text("Missing required parameters", 400);
