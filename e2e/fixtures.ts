@@ -23,6 +23,8 @@ export const test = base.extend<{ mock: void }>({
     async ({ page }, use) => {
       await resetMock(page);
       await use();
+      // the page polls until it closes: an answer a test is just changing must not fail it afterwards
+      await page.unrouteAll({ behavior: "ignoreErrors" });
     },
     { auto: true },
   ],

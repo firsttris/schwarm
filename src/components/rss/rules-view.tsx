@@ -487,6 +487,8 @@ export function RulesView() {
                   type="button"
                   className="flex min-w-0 flex-1 flex-col text-left"
                   onClick={() => {
+                    // still selected while its clone is open: nothing else fills the editor again
+                    if (isNew && name === selected) open(toDraft(name, rule), rule);
                     setIsNew(false);
                     navigate({ search: { view: "rules", rule: name } });
                   }}

@@ -440,3 +440,20 @@ test("a feed that could not be renamed stays selected", async ({ page }) => {
   await expect(page.getByText("taken")).toBeVisible();
   await expect(page.getByTestId("article-list").getByRole("button").first()).toBeVisible();
 });
+
+test("choosing the original while its clone is open goes back to the original", async ({ page }) => {
+  await page.goto("./#/rss?view=rules&rule=Ubuntu%20LTS");
+  const editor = page.getByTestId("rule-editor");
+  await editor.getByRole("button", { name: "Klonen" }).click();
+  await expect(editor.getByLabel("Name")).toHaveValue("Ubuntu LTS (Kopie)");
+  await page
+    .getByTestId("rule-list")
+    .getByRole("button", { name: /^Ubuntu LTS/ })
+    .click();
+  await expect(editor.getByLabel("Name")).toHaveValue("Ubuntu LTS");
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText(/gespeichert/i).first()).toBeVisible();
+  const names = Object.keys(await rules(page));
+  expect(names).toContain("Ubuntu LTS");
+  expect(names).not.toContain("Ubuntu LTS (Kopie)");
+});
