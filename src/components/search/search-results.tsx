@@ -1,6 +1,6 @@
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownUpIcon, ArrowDownWideNarrowIcon, ArrowUpNarrowWideIcon, CheckIcon, DownloadIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchResult } from "@/api/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,16 @@ export function SearchResults({
   onSort: (k: SortKey) => void;
 }) {
   const isMobile = useIsMobile();
+  // A source can find the same address twice. With the same key twice React leaves rows behind while scrolling
+  const keys = useMemo(() => {
+    const seen = new Map<string, number>();
+    return rows.map((r) => {
+      const key = r.fileUrl + r.engineName;
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return `${n} ${key}`;
+    });
+  }, [rows]);
   const listRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLTableSectionElement>(null);
   const [top, setTop] = useState(0);
@@ -123,7 +133,7 @@ export function SearchResults({
             const r = rows[item.index]!;
             return (
               <div
-                key={r.fileUrl + r.engineName}
+                key={keys[item.index]}
                 ref={virtualizer.measureElement}
                 data-index={item.index}
                 className="flex flex-col gap-2 border-b px-4 py-3"
@@ -187,7 +197,7 @@ export function SearchResults({
             const r = rows[item.index]!;
             return (
               <tr
-                key={r.fileUrl + r.engineName}
+                key={keys[item.index]}
                 ref={virtualizer.measureElement}
                 data-index={item.index}
                 aria-rowindex={item.index + 2}
