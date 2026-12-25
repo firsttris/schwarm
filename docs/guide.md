@@ -50,7 +50,8 @@ stay open.
   settings makes the browser open them with Schwarm (needs HTTPS).
 - **Folders on the server as suggestions** in every path field, and the free space where it goes.
 - **Category and folder** right away; tags, name, incomplete folder, management, content layout,
-  stop condition, queue position, hash check skip and limits under "More options".
+  stop condition, queue position, hash check skip and limits under "More options", which start with
+  what qBittorrent's settings say.
 
 ## Organising and speed
 

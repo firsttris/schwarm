@@ -167,6 +167,15 @@ function categoryParams({ savePath, downloadPath, shareLimits }: CategoryOptions
   return params;
 }
 
+const addResultSchema = z.looseObject({ failure_count: z.number(), added_torrent_ids: z.array(z.string()) });
+
+/** What became of the torrents: how many failed, and the ids of the added ones; before 5.2 only "Ok.". */
+function addResult(body: string): { failed: number; ids: string[] } {
+  if (!body.startsWith("{")) return { failed: 0, ids: [] };
+  const result = addResultSchema.parse(JSON.parse(body));
+  return { failed: result.failure_count, ids: result.added_torrent_ids };
+}
+
 export const api = {
   // auth (src/webui/api/authcontroller.cpp): 200 on success, 401 on wrong credentials
   login: (username: string, password: string) => post("auth/login", { username, password }),
@@ -404,6 +413,6 @@ export const api = {
     const body = await post("torrents/add", form);
     // before 5.2 an error is a 200 with this text (addAction at release-5.1.0)
     if (body.trim() === "Fails.") throw new ApiError(409, body);
-    return body;
+    return addResult(body);
   },
 };

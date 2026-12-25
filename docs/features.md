@@ -37,7 +37,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | General: ~30 fields (sizes, time active, wasted, connections, created by/on, hashes, comment …) | Tab "Übersicht": key figures, the rest collapsible | 1 |
 | Pieces bar | Tab "Übersicht" below the key figures | 1 |
 | Bar of how many peers have each piece (`torrents/pieceAvailability`, 5.2 or newer) | Below the pieces bar while a torrent loads | 8 |
-| Content: file tree, priority (do not download, normal, high, maximum), rename, filter | Tab "Dateien" | 1 |
+| Content: file tree, priority (do not download, normal, high, maximum), rename, filter (all files and folders then mean the files it found) | Tab "Dateien" | 1 |
 | Download a finished file (`torrents/downloadFile`, 5.3) | Tab "Dateien": download icon at finished files | 7 |
 | Peers: country, client, flags, progress, speed, relevance; add, ban, copy IP:port | Tab "Peers" | 1 |
 | Trackers: status, tier, seeds/peers, message; add, edit, remove, copy, reannounce | Tab "Tracker" | 1 |
@@ -47,12 +47,12 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
-| .torrent files, links (several; magnet, HTTP, info hash) | Dialog, drag & drop anywhere | 1 |
+| .torrent files, links (several; magnet, HTTP, info hash) | Dialog, drag & drop anywhere, also into the open dialog; says how many were not added | 1 |
 | Category, save path, start | Dialog, visible; the folder of the category is sent when qBittorrent does not manage it itself; "Sofort starten" follows `add_stopped_enabled` | 1 |
 | Free space at the save path (`app/getFreeSpaceAtPath`) | Below "Speichern in", a warning when the torrent does not fit | 7 |
 | Save the .torrent of a magnet link (`torrents/saveMetadata`) | Download icon in the preview once the metadata is in | 7 |
 | Path suggestions (`app/getDirectoryContent`, pathAutofill.js) | Every path field (add dialog, location, categories, RSS rules, settings, torrent creator): folders of the typed folder | 7 |
-| Tags, rename, incomplete path, management mode, content layout, stop condition, add to top of queue, skip hash check, limits, first/last piece | Dialog → "Weitere Optionen" | 1 |
+| Tags, rename, incomplete path, management mode, content layout, stop condition, add to top of queue, skip hash check, limits, first/last piece | Dialog → "Weitere Optionen": shows qBittorrent's own options until changed | 1 |
 | Choose files before start (after metadata) | Dialog, second step with the file tree of the "Dateien" tab | 2 |
 
 ## Other areas

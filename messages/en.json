@@ -23,6 +23,16 @@
   "add_default": "As configured",
   "add_description": "Paste a magnet link or choose a .torrent file.",
   "add_dl_limit": "↓ Limit",
+  "add_failed": [
+    {
+      "declarations": ["input n", "local p = n: plural"],
+      "selectors": ["p"],
+      "match": {
+        "p=one": "One torrent was not added, it may already be there.",
+        "p=other": "{n} torrents were not added, they may already be there."
+      }
+    }
+  ],
   "add_files_choose": "Choose .torrent files",
   "add_files_choose_files": "Choose files",
   "add_files_hide": "Hide",

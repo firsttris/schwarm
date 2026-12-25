@@ -596,15 +596,22 @@ export function createMockApi(initial: MockOptions = {}) {
   }
 
   function addTorrent(p: URLSearchParams & { files?: File[] }) {
+    // A torrent that is already there fails (addTorrent_impl in sessionimpl.cpp)
+    const hashOf = (u: string) => /xt=urn:btih:([0-9a-f]{40})/i.exec(u)?.[1]?.toLowerCase();
+    const links = (p.get("urls") ?? "")
+      .split("\n")
+      .map((u) => u.trim())
+      .filter(Boolean);
+    const newLinks = links.filter((u, i) => {
+      const hash = hashOf(u);
+      return !hash || (!find(hash) && links.findIndex((l) => hashOf(l) === hash) === i);
+    });
+    const hashes = newLinks.map(hashOf);
     const names = [
-      ...(p.get("urls") ?? "")
-        .split("\n")
-        .map((u) => u.trim())
-        .filter(Boolean)
-        .map((u) => {
-          const dn = /[?&]dn=([^&]+)/.exec(u)?.[1];
-          return dn ? decodeURIComponent(dn.replaceAll("+", " ")) : (u.split("/").pop() ?? u);
-        }),
+      ...newLinks.map((u) => {
+        const dn = /[?&]dn=([^&]+)/.exec(u)?.[1];
+        return dn ? decodeURIComponent(dn.replaceAll("+", " ")) : (u.split("/").pop() ?? u);
+      }),
       ...(p.files ?? []).map((f) => f.name.replace(/\.torrent$/, "")),
     ];
     const category = p.get("category") ?? "";
@@ -616,11 +623,14 @@ export function createMockApi(initial: MockOptions = {}) {
       autoTmm || prefs.use_category_paths_in_manual_mode === true
         ? categorySavePath(category, categories, "/downloads", { subcategories: !older(options.webapi, "2.15.0") })
         : "/downloads";
-    for (const name of names) {
+    const ids: string[] = [];
+    for (const [i, name] of names.entries()) {
       addCounter++;
+      const hash = hashes[i] ?? (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40);
+      ids.push(hash);
       const stopped = p.has("stopped") ? p.get("stopped") === "true" : prefs.add_stopped_enabled === true;
       torrents.push({
-        hash: (addCounter.toString(16).padStart(8, "0") + "ab".repeat(16)).slice(0, 40),
+        hash,
         name: p.get("rename") || name,
         category,
         tags: (p.get("tags") ?? "").split(",").filter(Boolean),
@@ -665,7 +675,7 @@ export function createMockApi(initial: MockOptions = {}) {
         message: `Added new torrent. Torrent: "${name}"`,
       });
     }
-    return names.length;
+    return { ids, failed: links.length - newLinks.length };
   }
 
   async function handleApi(req: Request, url: URL, endpoint: string): Promise<Response> {
@@ -1340,8 +1350,13 @@ export function createMockApi(initial: MockOptions = {}) {
         for (const t of torrents) t.peers = t.peers.filter((x) => !banned.has(`${x.ip}:${x.port}`));
         return ok();
       }
-      case "torrents/add":
-        return addTorrent(p) ? text("Ok.") : text("Fails.", 415);
+      case "torrents/add": {
+        const { ids, failed } = addTorrent(p);
+        // a text before 5.2 (addAction at release-5.1.0), then the counts (torrentscontroller.cpp)
+        if (older(options.webapi, "2.14.0")) return text(ids.length ? "Ok." : "Fails.");
+        if (!ids.length) return text("Conflict", 409);
+        return json({ success_count: ids.length, failure_count: failed, pending_count: 0, added_torrent_ids: ids });
+      }
       case "app/rotateAPIKey": {
         // qbt_ and 28 signs (src/base/utils/apikey.cpp)
         const signs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
