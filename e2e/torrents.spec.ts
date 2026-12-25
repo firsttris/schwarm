@@ -163,14 +163,18 @@ test("keys in the menu of a row leave the selected torrent alone", async ({ page
   await button.click();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("menuitem", { name: /prüfen/ }).focus();
+  // the menu moves the focus a moment after the key
+  const recheck = page.getByRole("menuitem", { name: /prüfen/ });
+  await recheck.focus();
   await page.keyboard.press("ArrowDown");
+  await expect(recheck).not.toBeFocused();
   await page.keyboard.press("ArrowUp");
+  await expect(recheck).toBeFocused();
   await expect(row(page, "ubuntu-26.04")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Space");
   await expect(page.getByRole("menu")).toHaveCount(0);
   const hash = (await serverTorrent(page, "Big Buck Bunny")).hash;
-  expect(actions).toEqual([`recheck hashes=${hash}`]);
+  await expect.poll(() => actions).toEqual([`recheck hashes=${hash}`]);
 });
 
 test("Enter presses the focused button, a clicked name keeps the focus", async ({ page }) => {
