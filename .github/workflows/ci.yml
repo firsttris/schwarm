@@ -52,6 +52,8 @@ jobs:
       packages: write # build cache in ghcr.io, shared with the release (docker-build action)
     steps:
       - uses: actions/checkout@v7
+      # what the init script does to an existing config, before the image is built
+      - run: docker/test-init.sh
       - uses: firsttris/workflows/actions/docker-build@v1
         with:
           tags: schwarm:ci
