@@ -102,6 +102,9 @@ function fromDraft(draft: Draft, base?: RssRule): Partial<RssRule> {
         .map((t) => t.trim())
         .filter(Boolean),
       stopped: draft.stopped,
+      // with automatic management initLoadTorrentParams (sessionimpl.cpp) takes the folder of the
+      // category and ignores this one, so a folder turns it off (rssDownloader.html)
+      ...(draft.savePath ? { use_auto_tmm: false } : {}),
     },
   };
 }
@@ -219,6 +222,10 @@ export function RulesView() {
   const [nameTaken, setNameTaken] = useState(false);
   const [saving, setSaving] = useState(false);
   const [isNew, setIsNew] = useState(false);
+  /** Counts what the editor was filled with, to see after saving whether it still shows that rule. */
+  const openings = useRef(0);
+  /** The name a rule is getting right now: the editor already shows it, with what was typed since. */
+  const savedAs = useRef<string>(undefined);
 
   const { feeds } = useMemo(() => flattenRss(items.data ?? {}), [items.data]);
   const names = Object.keys(rules.data ?? {}).sort((a, b) => a.localeCompare(b));
@@ -231,9 +238,12 @@ export function RulesView() {
     setDraft(next);
     setOpened(next && { draft: next, rule });
     setNameTaken(false);
+    openings.current++;
+    savedAs.current = undefined;
   };
 
   // Load the editor from the selected rule, or from an article ("Regel daraus machen")
+  const untouched = JSON.stringify(draft) === JSON.stringify(opened?.draft);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the selection changes
   useEffect(() => {
     if (search.suggest && items.data && !rules.isPending) {
@@ -245,16 +255,18 @@ export function RulesView() {
         affectedFeeds: source ? [source.feed.url] : [],
       });
       setIsNew(true);
+    } else if (selected && saved && selected === savedAs.current && !untouched) {
+      setOpened((o) => o && { ...o, rule: saved });
+      savedAs.current = undefined;
     } else if (selected && saved) {
       open(toDraft(selected, saved), saved);
       setIsNew(false);
-    } else if (!search.suggest && !isNew) {
+    } else if (!search.suggest && !isNew && savedAs.current === undefined) {
       open(null);
     }
   }, [selected, search.suggest, rules.isPending, items.data === undefined]);
 
   // News from qBittorrent reach the editor only while nothing was typed
-  const untouched = JSON.stringify(draft) === JSON.stringify(opened?.draft);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the rules were loaded again
   useEffect(() => {
     if (selected && saved && !isNew && untouched) open(toDraft(selected, saved), saved);
@@ -281,6 +293,7 @@ export function RulesView() {
     if (!draft?.name.trim() || !opened || saving) return;
     const name = draft.name.trim();
     const before = isNew ? undefined : selected;
+    const opening = openings.current;
     setSaving(true);
     const result = await run(async () => {
       const now = await api.rssRules();
@@ -292,8 +305,9 @@ export function RulesView() {
       return "saved";
     });
     await queryClient.invalidateQueries({ queryKey: ["rss", "matching"] });
-    if (result === "saved") {
-      toast.success(m.toast_rule_saved({ name }));
+    if (result === "saved") toast.success(m.toast_rule_saved({ name }));
+    if (result === "saved" && opening === openings.current) {
+      if (name !== before) savedAs.current = name;
       // what was typed while saving stays a change
       setOpened({ draft: { ...draft, name }, rule: opened.rule });
       setDraft((d) => (d === draft ? { ...draft, name } : d));
@@ -301,6 +315,8 @@ export function RulesView() {
     // the list first, so that the new rule can be selected
     await queryClient.invalidateQueries({ queryKey: rulesKey });
     setSaving(false);
+    // another rule was opened meanwhile: stay there
+    if (opening !== openings.current) return;
     if (result === "taken") setNameTaken(true);
     if (result !== "saved") return;
     setIsNew(false);
@@ -357,12 +373,37 @@ export function RulesView() {
         const feeds: unknown = rule.affectedFeeds;
         rssRuleSchema.parse({ ...rule, affectedFeeds: typeof feeds === "string" ? [feeds] : feeds });
       }
-      await run(
-        async () => {
-          for (const [name, rule] of entries) await api.rssSetRule(name, rule);
+      const write = (list: typeof entries) =>
+        run(
+          async () => {
+            for (const [name, rule] of list) await api.rssSetRule(name, rule);
+          },
+          { success: m.toast_rules_imported({ n: list.length }), invalidate: key },
+        );
+      const now = await run(() => api.rssRules());
+      if (!now) return;
+      // setRule replaces a rule of the same name without a word (rss_autodownloader.cpp)
+      const replaced = entries.map(([name]) => name).filter((name) => Object.hasOwn(now, name));
+      if (!replaced.length) return void (await write(entries));
+      confirm({
+        title: m.rules_import_title(),
+        text: m.rules_import_text({ names: replaced.join(", ") }),
+        action: m.rules_import_replace(),
+        onConfirm: () => void write(entries),
+        other: {
+          action: m.rules_import_keep(),
+          onSelect: () => {
+            const taken = new Set([...Object.keys(now), ...entries.map(([name]) => name)]);
+            const list = entries.map(([name, rule]): (typeof entries)[number] => {
+              if (!Object.hasOwn(now, name)) return [name, rule];
+              const free = freeName(name, taken);
+              taken.add(free);
+              return [free, rule];
+            });
+            void write(list);
+          },
         },
-        { success: m.toast_rules_imported({ n: entries.length }), invalidate: key },
-      );
+      });
     } catch {
       toast.error(m.rules_import_failed());
     }

@@ -324,3 +324,103 @@ test("the menus of feeds are visible where nothing can hover", async ({ browser,
   for (const menu of await menus.all()) await expect(menu).toHaveCSS("opacity", "1");
   await context.close();
 });
+
+test("importing asks before it replaces rules", async ({ page }) => {
+  await page.goto("./#/rss?view=rules");
+  const before = await rules(page);
+  const list = page.getByTestId("rule-list");
+  const dialog = page.getByRole("alertdialog");
+  const importFile = () =>
+    page.getByTestId("rules-import").setInputFiles({
+      name: "rules.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({ "Ubuntu LTS": { mustContain: "imported" }, "Ubuntu LTS (2)": { mustContain: "second" } }),
+      ),
+    });
+
+  await importFile();
+  await expect(dialog).toContainText("Ubuntu LTS");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await rules(page)).toEqual(before);
+
+  // the free name is not the one of another rule in the file
+  await importFile();
+  await dialog.getByRole("button", { name: "Beide behalten" }).click();
+  await expect(list).toContainText("Ubuntu LTS (3)");
+  let now = await rules(page);
+  expect(now["Ubuntu LTS"]).toEqual(before["Ubuntu LTS"]);
+  expect(now["Ubuntu LTS (2)"]!.mustContain).toBe("second");
+  expect(now["Ubuntu LTS (3)"]!.mustContain).toBe("imported");
+
+  await importFile();
+  await expect(dialog).toContainText("Ubuntu LTS, Ubuntu LTS (2)");
+  await dialog.getByRole("button", { name: "Ersetzen" }).click();
+  await expect.poll(async () => (await rules(page))["Ubuntu LTS"]!.mustContain).toBe("imported");
+  now = await rules(page);
+  expect(Object.keys(now)).toHaveLength(Object.keys(before).length + 2);
+});
+
+for (const kind of ["new", "renamed"]) {
+  test(`text typed while a ${kind} rule is saved stays`, async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/rss/setRule", async (r) => {
+      await held;
+      await r.continue();
+    });
+    await page.goto(kind === "new" ? "./#/rss?view=rules" : "./#/rss?view=rules&rule=Ubuntu%20LTS");
+    if (kind === "new") await page.getByRole("button", { name: "Neue Regel" }).click();
+    const editor = page.getByTestId("rule-editor");
+    const must = editor.getByLabel("Titel enthält", { exact: true });
+    await editor.getByLabel("Name").fill("Serie");
+    await editor.getByRole("button", { name: "Speichern" }).click();
+    await must.fill("typed meanwhile");
+    release();
+    await expect(page.getByTestId("rule-list").getByRole("button", { name: /^Serie/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(must).toHaveValue("typed meanwhile");
+    await editor.getByRole("button", { name: "Speichern" }).click();
+    await expect.poll(async () => (await rules(page)).Serie!.mustContain).toBe("typed meanwhile");
+  });
+}
+
+test("saving a rule does not pull back from another one opened meanwhile", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/rss/setRule", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await page.goto("./#/rss?view=rules&rule=Ubuntu%20LTS");
+  const name = page.getByTestId("rule-editor").getByLabel("Name");
+  await name.fill("Serie");
+  await page.getByTestId("rule-editor").getByRole("button", { name: "Speichern" }).click();
+  await page.getByTestId("rule-list").getByText("Fedora Workstation").click();
+  await expect(name).toHaveValue("Fedora Workstation");
+  release();
+  await expect(page.getByTestId("rule-list")).toContainText("Serie");
+  await expect(name).toHaveValue("Fedora Workstation");
+});
+
+test("a rule with a folder of its own turns off the automatic folder", async ({ page }) => {
+  await setRule(page, "Serie", { mustContain: "a", torrentParams: { use_auto_tmm: true } });
+  await page.goto("./#/rss?view=rules&rule=Serie");
+  const editor = page.getByTestId("rule-editor");
+  const params = async () => (await rules(page)).Serie!.torrentParams as Record<string, unknown>;
+  await editor.getByLabel("Titel enthält", { exact: true }).fill("b");
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(async () => (await rules(page)).Serie!.mustContain).toBe("b");
+  expect((await params()).use_auto_tmm).toBe(true);
+  await editor.getByLabel("Speichern in").fill("/data/tv");
+  await editor.getByRole("button", { name: "Speichern" }).click();
+  await expect.poll(async () => (await params()).save_path).toBe("/data/tv");
+  expect((await params()).use_auto_tmm).toBe(false);
+});

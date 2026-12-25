@@ -6,6 +6,8 @@ export interface Confirmation {
   /** The word on the button that does it. */
   action: string;
   onConfirm: () => void;
+  /** A second way to go on that loses nothing. */
+  other?: { action: string; onSelect: () => void };
 }
 
 /** One question for the whole app, shown by <ConfirmDialog />. The text stays for the closing animation. */
