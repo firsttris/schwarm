@@ -70,7 +70,7 @@ In short per area; the details are on the linked page of the [documentation](htt
 | ⚙️ [Organising and speed](https://firsttris.github.io/schwarm/guide.html#organising-and-speed) | Categories and tags in one dialog; slow mode with one click, limits and a schedule; start all, stop all |
 | 🔍 [Search](https://firsttris.github.io/schwarm/guide.html#search) | Through qBittorrent's search plugins, with filters for source, seeds and size; choose the plugins; enable, update, add and remove plugins |
 | 📰 [RSS](https://firsttris.github.io/schwarm/guide.html#rss) | Feeds and articles in three columns; [auto-downloader](#rss-rules-with-a-live-preview) with a live preview; "Make a rule from it" on any article |
-| 🛠️ [Settings](https://firsttris.github.io/schwarm/guide.html#settings) | The common options in plain words; all 240 options of qBittorrent in one searchable list; API key for programs such as Sonarr; changes collected and saved together; network and port locked behind a VPN |
+| 🛠️ [Settings](https://firsttris.github.io/schwarm/guide.html#settings) | The common options in plain words; all 242 options of qBittorrent in one searchable list; API key for programs such as Sonarr; changes collected and saved together; network and port locked behind a VPN |
 | 📱 [Everywhere](https://firsttris.github.io/schwarm/guide.html#everywhere) | Phone layout, light, dark or system, German and English, [installable as an app](https://firsttris.github.io/schwarm/install.html#as-an-app) |
 | 🧰 [Everything else](https://firsttris.github.io/schwarm/guide.html#everything-else) | Statistics, qBittorrent's log and the blocked peers, creating torrents from files on the server, cookies, about, log out and quit qBittorrent |
 

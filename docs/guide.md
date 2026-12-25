@@ -93,7 +93,7 @@ stay open.
 
 - **The common options in plain words**: folders (also per category), speed limits in MB/s with the
   alternative limits and their schedule, seeding limits and queue, connection, RSS.
-- **All 240 options** of qBittorrent in one searchable list, by German or English name or key.
+- **All 242 options** of qBittorrent in one searchable list, by German or English name or key.
 - **API key** for programs such as Sonarr: generate, copy, replace or delete it; a test email for
   the mail notification.
 - **Schwarm's own settings** (columns, density, default category) are the same on all your devices.

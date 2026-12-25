@@ -173,6 +173,8 @@ export function makePreferences(): Record<string, string | number | boolean | Re
     save_statistics_interval: 15,
     torrent_file_size_limit: 100,
     confirm_torrent_recheck: true,
+    confirm_remove_all_tags: true,
+    confirm_remove_tracker_from_all_torrents: true,
     recheck_completed_torrents: false,
     app_instance_name: "",
     refresh_interval: 1500,
