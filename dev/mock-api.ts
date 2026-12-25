@@ -609,7 +609,9 @@ export function createMockApi(initial: MockOptions = {}) {
     new Response(body, { status, headers: { "content-type": "text/plain; charset=UTF-8" } });
 
   async function params(req: Request, url: URL): Promise<URLSearchParams & { files?: File[] }> {
-    if (req.method !== "POST") return url.searchParams;
+    // "+" becomes a space after decoding, so an escaped one is lost too (requestparser.cpp, parseRequestLine)
+    if (req.method !== "POST")
+      return new URLSearchParams([...url.searchParams].map(([key, value]) => [key, value.replaceAll("+", " ")]));
     const type = req.headers.get("content-type") ?? "";
     if (type.includes("multipart/form-data")) {
       const form = await req.formData();
@@ -1013,8 +1015,8 @@ export function createMockApi(initial: MockOptions = {}) {
         return hit ? ok() : text("Conflict", 409);
       }
       case "torrents/fetchMetadata": {
-        // Like qBittorrent: 202 while fetching, then 200 with the file list
-        const source = p.get("source") ?? "";
+        // Like qBittorrent: decoded once more, then 202 while fetching, then 200 with the file list
+        const source = percentDecoded(p.get("source") ?? "");
         const hash = /btih:([0-9a-f]{40})/i.exec(source)?.[1]?.toLowerCase() ?? source.toLowerCase();
         const calls = (metadataRequests.get(hash) ?? 0) + 1;
         metadataRequests.set(hash, calls);
@@ -1024,7 +1026,7 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       case "torrents/saveMetadata": {
         // the .torrent of a magnet link once fetchMetadata has it (saveMetadataAction)
-        const source = p.get("source") ?? "";
+        const source = percentDecoded(p.get("source") ?? "");
         const hash = /btih:([0-9a-f]{40})/i.exec(source)?.[1]?.toLowerCase();
         if (!hash) return text("Not Found", 404);
         if ((metadataRequests.get(hash) ?? 0) < 2) return text("Metadata is not yet available", 409);
@@ -1355,18 +1357,28 @@ export function createMockApi(initial: MockOptions = {}) {
       }
       case "torrents/addWebSeeds": {
         const t = find(p.get("hash"));
-        if (t) t.webseeds.push(...(p.get("urls") ?? "").split("|").filter(Boolean));
+        if (!t) return text("Not Found", 404);
+        const urls = (p.get("urls") ?? "").split("|").filter(Boolean).map(webSeedUrl);
+        if (urls.includes(undefined)) return text("Not a valid URL", 400);
+        t.webseeds.push(...urls.filter((u) => u !== undefined));
         return ok();
       }
       case "torrents/editWebSeed": {
         const t = find(p.get("hash"));
-        if (t) t.webseeds = t.webseeds.map((u) => (u === p.get("origUrl") ? (p.get("newUrl") ?? u) : u));
+        if (!t) return text("Not Found", 404);
+        const from = webSeedUrl(p.get("origUrl") ?? "");
+        const to = webSeedUrl(p.get("newUrl") ?? "");
+        if (!from || !to) return text("Not a valid URL", 400);
+        if (!t.webseeds.includes(from)) return text("Not an existing URL", 409);
+        t.webseeds = t.webseeds.map((u) => (u === from ? to : u));
         return ok();
       }
       case "torrents/removeWebSeeds": {
         const t = find(p.get("hash"));
-        const rm = (p.get("urls") ?? "").split("|");
-        if (t) t.webseeds = t.webseeds.filter((u) => !rm.includes(u));
+        if (!t) return text("Not Found", 404);
+        const rm = (p.get("urls") ?? "").split("|").filter(Boolean).map(webSeedUrl);
+        if (rm.includes(undefined)) return text("Not a valid URL", 400);
+        t.webseeds = t.webseeds.filter((u) => !rm.includes(u));
         return ok();
       }
       case "torrents/addPeers":

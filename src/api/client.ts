@@ -82,9 +82,17 @@ async function get<T>(path: string, schema: z.ZodMiniType<T>, params: Params = {
   return schema.parse(await res.json());
 }
 
-async function getText(path: string, params: Params = {}): Promise<string> {
-  const search = toSearch(params).toString();
-  const res = await request(search ? `${path}?${search}` : path);
+/**
+ * Reads with free text go as POST: in a query string qBittorrent turns "+" into a space even when
+ * it is escaped (requestparser.cpp, parseRequestLine). Actions that only read take both methods
+ * (m_allowedMethod in webapplication.h).
+ */
+async function query<T>(path: string, schema: z.ZodMiniType<T>, params: Params): Promise<T> {
+  return schema.parse(JSON.parse(await post(path, params)));
+}
+
+async function getText(path: string): Promise<string> {
+  const res = await request(path);
   return res.text();
 }
 
@@ -96,6 +104,18 @@ async function post(path: string, params: Params | FormData = {}): Promise<strin
 
 /** Schwarm's entries in qBittorrent's store for WebUIs start with this. */
 const CLIENT_DATA = "schwarm.";
+
+/**
+ * For parameters that qBittorrent percent-decodes once more after parsing the request
+ * (QUrl::fromPercentEncoding in torrentscontroller.cpp).
+ */
+const encoded = encodeURIComponent;
+
+/**
+ * The same for a web seed, which must then be a strictly valid URL (validateWebSeedUrl).
+ * torrents/webseeds shows spaces unescaped, so they are escaped again here.
+ */
+const encodedUrl = (url: string) => encoded(url.trim().replace(/[\s"<>\\^`{|}]/g, encodeURIComponent));
 
 const hashes = (list: string[]) => list.join("|");
 
@@ -218,7 +238,7 @@ export const api = {
   /** A finished file of the torrent, by index (downloadFileAction; 409 while not complete). */
   fileDownloadUrl: (hash: string, index: number) => `${base}torrents/downloadFile?${toSearch({ hash, file: index })}`,
   /** The .torrent of a magnet link once its metadata is in (saveMetadataAction). */
-  saveMetadataUrl: (source: string) => `${base}torrents/saveMetadata?${toSearch({ source })}`,
+  saveMetadataUrl: (source: string) => `${base}torrents/saveMetadata?${toSearch({ source: encoded(source) })}`,
   exportUrl: (hash: string) => `${base}torrents/export?${toSearch({ hash })}`,
 
   /** Several file ids are joined with "|" (filePrioAction). */
@@ -238,10 +258,12 @@ export const api = {
       hash,
       urls: urls.map((u) => (decoded ? u.replace(/[%|]/g, encodeURIComponent) : u)).join("|"),
     }),
-  addWebSeeds: (hash: string, urls: string[]) => post("torrents/addWebSeeds", { hash, urls: urls.join("|") }),
+  addWebSeeds: (hash: string, urls: string[]) =>
+    post("torrents/addWebSeeds", { hash, urls: urls.map(encodedUrl).join("|") }),
   editWebSeed: (hash: string, origUrl: string, newUrl: string) =>
-    post("torrents/editWebSeed", { hash, origUrl, newUrl }),
-  removeWebSeeds: (hash: string, urls: string[]) => post("torrents/removeWebSeeds", { hash, urls: urls.join("|") }),
+    post("torrents/editWebSeed", { hash, origUrl: encodedUrl(origUrl), newUrl: encodedUrl(newUrl) }),
+  removeWebSeeds: (hash: string, urls: string[]) =>
+    post("torrents/removeWebSeeds", { hash, urls: urls.map(encodedUrl).join("|") }),
   addPeers: (list: string[], peers: string[]) =>
     post("torrents/addPeers", { hashes: hashes(list), peers: peers.join("|") }),
 
@@ -271,7 +293,8 @@ export const api = {
    * while it is still fetching, then 200 with the file list (fetchMetadataAction).
    */
   fetchMetadata: async (source: string, downloader?: string) => {
-    const res = await request("torrents/fetchMetadata", { method: "POST", body: toSearch({ source, downloader }) });
+    const body = toSearch({ source: encoded(source), downloader });
+    const res = await request("torrents/fetchMetadata", { method: "POST", body });
     return { ready: res.status === 200, info: torrentInfoSchema.parse(await res.json()) };
   },
   /** Metadata of .torrent files, one result per file (parseMetadataAction). */
@@ -318,7 +341,7 @@ export const api = {
     post("rss/setRule", { ruleName, ruleDef: JSON.stringify(rule) }),
   rssRenameRule: (ruleName: string, newRuleName: string) => post("rss/renameRule", { ruleName, newRuleName }),
   rssRemoveRule: (ruleName: string) => post("rss/removeRule", { ruleName }),
-  rssMatchingArticles: (ruleName: string) => get("rss/matchingArticles", matchingArticlesSchema, { ruleName }),
+  rssMatchingArticles: (ruleName: string) => query("rss/matchingArticles", matchingArticlesSchema, { ruleName }),
 
   // transfer (transfercontroller.cpp)
   banPeers: (peers: string[]) => post("transfer/banPeers", { peers: peers.join("|") }),
@@ -339,9 +362,9 @@ export const api = {
 
   /** Folders (and files) in a folder on qBittorrent's machine, as full paths. */
   directoryContent: (dirPath: string, mode: "dirs" | "all" = "dirs") =>
-    get("app/getDirectoryContent", z.array(z.string()), { dirPath, mode }),
+    query("app/getDirectoryContent", z.array(z.string()), { dirPath, mode }),
   /** Free bytes at a path; negative when qBittorrent can't tell. */
-  freeSpaceAt: async (path: string) => Number(await getText("app/getFreeSpaceAtPath", { path })),
+  freeSpaceAt: async (path: string) => Number(await post("app/getFreeSpaceAtPath", { path })),
   /** A new key for programs; the old one stops working (rotateAPIKeyAction). */
   rotateApiKey: async () => {
     const res = await request("app/rotateAPIKey", { method: "POST" });
