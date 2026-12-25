@@ -124,3 +124,102 @@ export function renameProblems(renames: Rename[], existing: string[]): Map<strin
   }
   return problems;
 }
+
+export interface RenameStep extends RenameTarget {
+  newPath: string;
+  /** Builds on an earlier step, which qBittorrent must have finished first. */
+  waits: boolean;
+}
+
+/**
+ * The renames in an order that qBittorrent accepts (torrentcontenthandler.cpp): it refuses a new
+ * name that another file still has. Contents before their folder, and within a folder first what
+ * gets a free name ("E3" → "E2" after "E2" → "E1"). Names that wait for each other ("A" ↔ "B")
+ * go through a temporary one. `existing`: every path of the torrent.
+ */
+export function renameSteps(renames: Rename[], existing: string[]): RenameStep[] {
+  const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
+  // without upper and lower case, for a qBittorrent on Windows or macOS
+  // unless names here differ only in that
+  const unique = (paths: string[]) => new Set(paths.map((path) => path.toLowerCase())).size === new Set(paths).size;
+  const caseMatters = !unique(existing) || !unique(renames.map((r) => r.newPath));
+  const fold = (path: string) => (caseMatters ? path : path.toLowerCase());
+  const folders = new Map<string, Rename[]>();
+  for (const r of renames) {
+    const parent = parentOf(r.path);
+    folders.set(parent, [...(folders.get(parent) ?? []), r]);
+  }
+  const depth = (path: string) => path.split("/").length;
+  const taken = new Set([...existing, ...renames.map((r) => r.newPath)].map(fold));
+  const steps: RenameStep[] = [];
+  const touched = new Set<string>();
+  const add = ({ path, newPath, isDir }: RenameTarget & { newPath: string }) => {
+    // a folder is renamed file by file, by the names qBittorrent knows at that moment (doRenameFolder)
+    const waits = (isDir && steps.length > 0) || touched.has(fold(path)) || touched.has(fold(newPath));
+    steps.push({ path, newPath, isDir, waits });
+    touched.add(fold(path)).add(fold(newPath));
+  };
+
+  for (const [, list] of [...folders].sort(([a], [b]) => depth(b) - depth(a))) {
+    const waiting = new Map(list.map((r) => [fold(r.path), r]));
+    /** Everything that can go now, following each freed name to the one that waits for it. */
+    const byTarget = new Map(list.map((r) => [fold(r.newPath), r]));
+    const run = (start: Rename) => {
+      let next: Rename | undefined = start;
+      while (next && waiting.has(fold(next.path))) {
+        const blocker = waiting.get(fold(next.newPath));
+        if (blocker && blocker !== next) return;
+        add(next);
+        waiting.delete(fold(next.path));
+        next = byTarget.get(fold(next.path));
+      }
+    };
+    for (const r of list) run(r);
+    // what is left are circles: one name steps aside, the others follow, it comes last
+    for (const r of list) {
+      if (!waiting.has(fold(r.path))) continue;
+      let n = 1;
+      while (taken.has(fold(`${r.path}.${n}.tmp`))) n++;
+      const aside = `${r.path}.${n}.tmp`;
+      taken.add(fold(aside));
+      add({ path: r.path, newPath: aside, isDir: r.isDir });
+      waiting.delete(fold(r.path));
+      const follower = byTarget.get(fold(r.path));
+      if (follower) run(follower);
+      add({ path: aside, newPath: r.newPath, isDir: r.isDir });
+    }
+  }
+  return steps;
+}
+
+/** What a file is called after a step. */
+function afterStep(name: string, step: RenameStep): string {
+  if (!step.isDir) return name === step.path ? step.newPath : name;
+  return name.startsWith(`${step.path}/`) ? step.newPath + name.slice(step.path.length) : name;
+}
+
+/**
+ * Sends the steps one after another; stops at the first error. qBittorrent answers before the
+ * renaming is done and looks at the old names until then (TorrentImpl::handleFileRenamed), so a
+ * step that builds on another waits until torrents/files shows it.
+ */
+export async function applyRenameSteps(
+  steps: RenameStep[],
+  server: {
+    rename: (step: RenameStep) => Promise<unknown>;
+    fileNames: () => Promise<string[]>;
+    /** Called between two looks at the names; throws when it takes too long. */
+    pause: (attempt: number) => Promise<void>;
+  },
+): Promise<void> {
+  let names = steps.some((step) => step.waits) ? await server.fileNames() : [];
+  for (const step of steps) {
+    if (step.waits) {
+      const expected = names;
+      const done = (now: string[]) => now.every((name, i) => name === expected[i]);
+      for (let attempt = 0; !done(await server.fileNames()); attempt++) await server.pause(attempt);
+    }
+    await server.rename(step);
+    names = names.map((name) => afterStep(name, step));
+  }
+}

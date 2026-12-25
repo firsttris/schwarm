@@ -882,6 +882,7 @@
   "rename_problem_slash": "No / in the name.",
   "rename_replace": "Replace with",
   "rename_search": "Search for",
+  "rename_slow": "qBittorrent has not finished renaming yet. Try again in a moment.",
   "rename_title": "Rename torrent",
   "rename_to": "becomes",
   "rename_tokens": "In the replacement: $1, $2 … for groups, $d, $dd … for a running number.",

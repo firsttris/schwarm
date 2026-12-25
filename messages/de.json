@@ -882,6 +882,7 @@
   "rename_problem_slash": "Kein / im Namen.",
   "rename_replace": "Ersetzen durch",
   "rename_search": "Suchen nach",
+  "rename_slow": "qBittorrent ist mit dem Umbenennen noch nicht fertig. Versuch es gleich noch einmal.",
   "rename_title": "Torrent umbenennen",
   "rename_to": "wird zu",
   "rename_tokens": "Im Ersetzen: $1, $2 … für Gruppen, $d, $dd … für eine laufende Nummer.",

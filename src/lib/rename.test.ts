@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { computeRenames, defaultRenameOptions, type RenameOptions, renameProblems } from "./rename";
+import {
+  applyRenameSteps,
+  computeRenames,
+  defaultRenameOptions,
+  type Rename,
+  type RenameOptions,
+  renameProblems,
+  renameSteps,
+} from "./rename";
 
 const targets = [
   { path: "Show", isDir: true },
@@ -60,5 +68,90 @@ describe("computeRenames", () => {
     const slash = run({ search: "notes", replace: "a/b" });
     if (!slash.ok) throw new Error();
     expect([...renameProblems(slash.renames, []).values()]).toEqual(["slash"]);
+  });
+});
+
+describe("renaming in qBittorrent", () => {
+  /** torrentcontenthandler.cpp and torrentimpl.cpp: refuses taken names, and shows the new ones later. */
+  function server(files: string[]) {
+    const names = [...files];
+    let disk: (() => void)[] = [];
+    const flush = () => {
+      for (const job of disk) job();
+      disk = [];
+    };
+    return {
+      names: () => {
+        flush();
+        return names;
+      },
+      io: {
+        rename: async ({ path, newPath, isDir }: { path: string; newPath: string; isDir: boolean }) => {
+          if (names.some((n, i) => (isDir ? n.startsWith(`${newPath}/`) : n === newPath && names.indexOf(path) !== i)))
+            throw new Error(`${newPath} already exists`);
+          const hit = names.flatMap((n, i) => ((isDir ? n.startsWith(`${path}/`) : n === path) ? [i] : []));
+          if (!hit.length) throw new Error(`no ${path}`);
+          for (const i of hit) {
+            const to = isDir ? newPath + names[i]!.slice(path.length) : newPath;
+            disk.push(() => {
+              names[i] = to;
+            });
+          }
+        },
+        fileNames: async () => [...names],
+        pause: async () => flush(),
+      },
+    };
+  }
+  const to = (path: string, name: string, isDir = false): Rename => {
+    const parent = path.slice(0, path.lastIndexOf("/") + 1);
+    return { path, isDir, from: path.slice(parent.length), to: name, newPath: parent + name };
+  };
+  const apply = async (files: string[], renames: Rename[]) => {
+    const folders = files.flatMap((f) => f.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")));
+    const qbt = server(files);
+    await applyRenameSteps(renameSteps(renames, [...new Set(folders)]), qbt.io);
+    return qbt.names();
+  };
+
+  it("numbers files down and up", async () => {
+    const files = ["E2.mkv", "E3.mkv", "E4.mkv"];
+    const numbered = (enumerateFrom: number) => {
+      const r = computeRenames(
+        files.map((path) => ({ path, isDir: false })),
+        { ...defaultRenameOptions, search: "\\d", regex: true, replace: "$d", enumerateFrom },
+      );
+      if (!r.ok) throw new Error(r.error);
+      return r.renames;
+    };
+    expect(await apply(files, numbered(1))).toEqual(["E1.mkv", "E2.mkv", "E3.mkv"]);
+    expect(await apply(files, numbered(3))).toEqual(["E3.mkv", "E4.mkv", "E5.mkv"]);
+  });
+
+  it("swaps names, also in a larger circle and next to a taken temporary name", async () => {
+    expect(await apply(["a", "b"], [to("a", "b"), to("b", "a")])).toEqual(["b", "a"]);
+    expect(await apply(["d/a", "d/b", "d/c", "d/a.1.tmp"], [to("d/a", "b"), to("d/b", "c"), to("d/c", "a")])).toEqual([
+      "d/b",
+      "d/c",
+      "d/a",
+      "d/a.1.tmp",
+    ]);
+    expect(await apply(["x/1", "y/2"], [to("x", "y", true), to("y", "x", true)])).toEqual(["y/1", "x/2"]);
+  });
+
+  it("changes only the case of a name", async () => {
+    expect(await apply(["Show.mkv"], [to("Show.mkv", "show.mkv")])).toEqual(["show.mkv"]);
+    expect(await apply(["a", "A"], [to("a", "b"), to("A", "c")])).toEqual(["b", "c"]);
+  });
+
+  it("renames the contents before their folder and waits until they have their names", async () => {
+    const files = ["Show/Subs/de.srt", "Show/e1.mkv"];
+    const renames = [
+      to("Show", "Serie", true),
+      to("Show/Subs", "Untertitel", true),
+      to("Show/Subs/de.srt", "deutsch.srt"),
+      to("Show/e1.mkv", "Folge 1.mkv"),
+    ];
+    expect(await apply(files, renames)).toEqual(["Serie/Untertitel/deutsch.srt", "Serie/Folge 1.mkv"]);
   });
 });

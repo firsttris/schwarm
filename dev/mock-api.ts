@@ -959,6 +959,11 @@ export function createMockApi(initial: MockOptions = {}) {
         const newPath = p.get("newPath") ?? "";
         if (!t) return text("Not Found", 404);
         const folder = endpoint.endsWith("Folder");
+        // the new name must be free (torrentcontenthandler.cpp)
+        if (
+          t.files.some((f) => (folder ? f.name.startsWith(`${newPath}/`) : f.name === newPath && newPath !== oldPath))
+        )
+          return text("Already exists", 409);
         let hit = false;
         for (const f of t.files) {
           if (folder ? f.name.startsWith(`${oldPath}/`) : f.name === oldPath) {
