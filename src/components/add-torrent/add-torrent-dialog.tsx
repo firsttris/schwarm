@@ -10,6 +10,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { api, type ContentLayout, type StopCondition } from "@/api/client";
 import { preferencesQuery, useDefaultSavePath, useMaindata, useRunAction } from "@/api/queries";
 import { PathInput } from "@/components/path-input";
@@ -33,6 +34,7 @@ import { addDialogStore, defaultCategoryStore } from "@/lib/add-dialog";
 import { categorySavePath } from "@/lib/categories";
 import { useFeatures } from "@/lib/features";
 import { formatBytes } from "@/lib/format";
+import { parseMbps } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 import { m } from "@/paraglide/messages.js";
 import { FilePicker } from "./file-picker";
@@ -70,6 +72,16 @@ function CheckField({
     </div>
   );
 }
+
+/** Whether qBittorrent added this link; its ids are the v1 hash or the first 40 signs of the v2 hash. */
+const wasAdded = (link: string, ids: string[]) => {
+  const hash = parseMagnet(link)?.hash?.replace(/^1220(?=[0-9a-f]{64}$)/, "");
+  return !!hash && ids.some((id) => hash.startsWith(id.toLowerCase()));
+};
+
+const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+
+const withFiles = (prev: File[], more: File[]) => [...prev, ...more.filter((f) => !prev.some((p) => sameFile(p, f)))];
 
 /** Free space where the torrent goes (app/getFreeSpaceAtPath, like addtorrent.js). */
 function FreeSpace({ path, need }: { path: string; need?: number }) {
@@ -124,17 +136,17 @@ export function AddTorrentDialog() {
   const defaultCategory = defaultCategoryStore.use();
   const [savePath, setSavePath] = useState("");
   const [pathTouched, setPathTouched] = useState(false);
-  /** Undefined until it is ticked or unticked: then qBittorrent's "add stopped" option decides. */
+  // Undefined until they are changed: then qBittorrent's options decide, and the form shows them
   const [start, setStart] = useState<boolean>();
   const [sequential, setSequential] = useState(false);
   const [tags, setTags] = useState("");
   const [rename, setRename] = useState("");
-  const [useDownloadPath, setUseDownloadPath] = useState(false);
+  const [ownDownloadPath, setUseDownloadPath] = useState<boolean>();
   const [downloadPath, setDownloadPath] = useState("");
   const [autoTmm, setAutoTmm] = useState(DEFAULT);
   const [layout, setLayout] = useState<ContentLayout | typeof DEFAULT>(DEFAULT);
-  const [stopCondition, setStopCondition] = useState<StopCondition>("None");
-  const [topOfQueue, setTopOfQueue] = useState(false);
+  const [ownStopCondition, setStopCondition] = useState<StopCondition>();
+  const [ownTopOfQueue, setTopOfQueue] = useState<boolean>();
   const [skipCheck, setSkipCheck] = useState(false);
   const [firstLast, setFirstLast] = useState(false);
   const [dlLimit, setDlLimit] = useState("");
@@ -162,17 +174,35 @@ export function AddTorrentDialog() {
     setSequential(false);
     setTags("");
     setRename("");
-    setUseDownloadPath(false);
+    setUseDownloadPath(undefined);
     setDownloadPath("");
     setAutoTmm(DEFAULT);
     setLayout(DEFAULT);
-    setStopCondition("None");
-    setTopOfQueue(false);
+    setStopCondition(undefined);
+    setTopOfQueue(undefined);
     setSkipCheck(false);
     setFirstLast(false);
     setDlLimit("");
     setUpLimit("");
   }, [state.open, state.files, state.links]);
+
+  // Dropped on the page while the dialog is open
+  useEffect(() => {
+    const more = state.more;
+    if (!more) return;
+    if (more.files.length) {
+      setTab("file");
+      setFiles((prev) => withFiles(prev, more.files));
+    } else {
+      setTab("link");
+      setLinks((prev) => [prev.trim(), more.links].filter(Boolean).join("\n"));
+    }
+  }, [state.more]);
+
+  const stopCondition = ownStopCondition ?? ((prefs?.torrent_stop_condition as StopCondition | undefined) || "None");
+  const topOfQueue = ownTopOfQueue ?? prefs?.add_to_top_of_queue === true;
+  const useDownloadPath = ownDownloadPath ?? prefs?.temp_path_enabled === true;
+  const limitsInvalid = [dlLimit, upLimit].some((v) => Number.isNaN(parseMbps(v)));
 
   const has = useFeatures();
   // The save path follows the category until it is edited
@@ -220,9 +250,9 @@ export function AddTorrentDialog() {
     setChoosing(false);
   }, [metaKey]);
   const shownPriorities = priorities ?? info?.files.map((f) => f.priority ?? 1) ?? [];
-  const canSubmit = tab === "link" ? linkList.length > 0 : files.length > 0;
+  const canSubmit = !limitsInvalid && (tab === "link" ? linkList.length > 0 : files.length > 0);
 
-  const close = () => addDialogStore.set((s) => ({ ...s, open: false }));
+  const close = () => addDialogStore.set((s) => ({ ...s, open: false, more: undefined }));
 
   /**
    * qBittorrent puts a torrent into its category's folder only when it manages the folder itself
@@ -241,46 +271,56 @@ export function AddTorrentDialog() {
     setBusy(true);
     const options: Record<string, unknown> =
       prefs ?? (await queryClient.fetchQuery(preferencesQuery).catch(() => ({})));
-    const mbps = (v: string) => (v.trim() ? Math.round(Number(v.replace(",", ".")) * 1000 * 1000) : undefined);
-    const result = await run(
-      () =>
-        api.add({
-          savepath: savePathToSend(options),
-          stopped: !(start ?? options.add_stopped_enabled !== true),
-          urls: tab === "link" ? linkList : undefined,
-          downloader: tab === "link" && linkList[0] === state.links.trim() ? state.downloader : undefined,
-          files: tab === "file" ? files : undefined,
-          category: category === NONE ? undefined : category,
-          sequentialDownload: sequential || undefined,
-          tags: tags
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean),
-          rename: rename.trim() || undefined,
-          useDownloadPath: useDownloadPath || undefined,
-          downloadPath: useDownloadPath && downloadPath.trim() ? downloadPath.trim() : undefined,
-          autoTMM: autoTmm === DEFAULT ? undefined : autoTmm === "true",
-          contentLayout: layout === DEFAULT ? undefined : layout,
-          stopCondition: stopCondition === "None" ? undefined : stopCondition,
-          addToTopOfQueue: topOfQueue || undefined,
-          seedMode: skipCheck || undefined,
-          firstLastPiecePrio: firstLast || undefined,
-          filePriorities: priorities && info ? priorities : undefined,
-          dlLimit: mbps(dlLimit),
-          upLimit: mbps(upLimit),
-        }),
-      { success: m.toast_added({ n: tab === "link" ? linkList.length : files.length }) },
+    const limit = (v: string) => (v.trim() ? parseMbps(v) : undefined);
+    const count = tab === "link" ? linkList.length : files.length;
+    const result = await run(() =>
+      api.add({
+        savepath: savePathToSend(options),
+        stopped: !(start ?? options.add_stopped_enabled !== true),
+        urls: tab === "link" ? linkList : undefined,
+        downloader: tab === "link" && linkList[0] === state.links.trim() ? state.downloader : undefined,
+        files: tab === "file" ? files : undefined,
+        category: category === NONE ? undefined : category,
+        sequentialDownload: sequential || undefined,
+        tags: tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+        rename: rename.trim() || undefined,
+        // a folder typed here counts, although the tick may come from the options
+        useDownloadPath: ownDownloadPath ?? (useDownloadPath && downloadPath.trim() ? true : undefined),
+        downloadPath: (useDownloadPath && downloadPath.trim()) || undefined,
+        autoTMM: autoTmm === DEFAULT ? undefined : autoTmm === "true",
+        contentLayout: layout === DEFAULT ? undefined : layout,
+        stopCondition: ownStopCondition,
+        addToTopOfQueue: ownTopOfQueue,
+        seedMode: skipCheck || undefined,
+        firstLastPiecePrio: firstLast || undefined,
+        filePriorities: priorities && info ? priorities : undefined,
+        dlLimit: limit(dlLimit),
+        upLimit: limit(upLimit),
+      }),
     );
     setBusy(false);
-    if (result !== undefined) {
-      if (rememberCategory) defaultCategoryStore.set(categoryValue);
+    if (!result) return;
+    if (rememberCategory) defaultCategoryStore.set(categoryValue);
+    if (!result.failed) {
+      toast.success(m.toast_added({ n: count }));
       close();
+      return;
     }
+    // at least one was added, otherwise qBittorrent answers with an error (addAction)
+    toast.warning(m.toast_added({ n: count - result.failed }), { description: m.add_failed({ n: result.failed }) });
+    // The links that failed stay in the field, when it is clear which ones they are
+    const left = linkList.filter((l) => !wasAdded(l, result.ids) && !/^https?:/i.test(l));
+    if (tab === "link" && left.length === result.failed) setLinks(left.join("\n"));
+    else close();
   };
 
   const addFiles = (list: FileList | null) => {
-    if (!list) return;
-    setFiles((prev) => [...prev, ...[...list].filter((f) => !prev.some((p) => p.name === f.name))]);
+    // Read at once: emptying the field empties the list too
+    const added = [...(list ?? [])];
+    setFiles((prev) => withFiles(prev, added));
   };
 
   return (
@@ -335,11 +375,18 @@ export function AddTorrentDialog() {
                 accept=".torrent,application/x-bittorrent"
                 multiple
                 hidden
-                onChange={(e) => addFiles(e.target.files)}
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  // so the same file can be chosen again after it was taken out
+                  e.target.value = "";
+                }}
                 data-testid="add-file-input"
               />
               {files.map((f) => (
-                <div key={f.name} className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                <div
+                  key={`${f.name}:${f.size}:${f.lastModified}`}
+                  className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm"
+                >
                   <FileIcon className="size-4 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{f.name}</span>
                   <span className="text-muted-foreground text-xs tabular-nums">{formatBytes(f.size)}</span>
@@ -544,6 +591,7 @@ export function AddTorrentDialog() {
                       inputMode="decimal"
                       value={dlLimit}
                       onChange={(e) => setDlLimit(e.target.value)}
+                      aria-invalid={Number.isNaN(parseMbps(dlLimit))}
                       placeholder="MB/s"
                     />
                   </div>
@@ -554,6 +602,7 @@ export function AddTorrentDialog() {
                       inputMode="decimal"
                       value={upLimit}
                       onChange={(e) => setUpLimit(e.target.value)}
+                      aria-invalid={Number.isNaN(parseMbps(upLimit))}
                       placeholder="MB/s"
                     />
                   </div>
@@ -567,7 +616,7 @@ export function AddTorrentDialog() {
                     className="font-mono text-[13px]"
                     value={downloadPath}
                     onChange={(e) => setDownloadPath(e.target.value)}
-                    placeholder="/downloads/incomplete"
+                    placeholder={String(prefs?.temp_path ?? "")}
                   />
                 )}
                 <CheckField checked={firstLast} onChange={setFirstLast} label={m.adv_first_last()} />

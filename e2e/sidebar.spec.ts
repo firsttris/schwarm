@@ -91,3 +91,24 @@ test("columns of the stock WebUI are there to choose", async ({ page }) => {
   await expect(page.getByRole("columnheader", { name: "Beliebtheit" })).toBeVisible();
   await expect(page.getByTestId("torrent-row").filter({ hasText: "Sintel" })).toContainText("Nein");
 });
+
+test("an active filter can be switched off after its tag or category is gone", async ({ page }) => {
+  await openTorrents(page);
+  const sidebar = page.locator("[data-sidebar=sidebar]");
+  const rows = page.getByTestId("torrent-row");
+  await sidebar.getByRole("link", { name: "behalten", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await page.request.post("./api/v2/torrents/deleteTags", { form: { tags: "4K,Archiv,behalten" } });
+  await expect(rows).toHaveCount(0);
+  await sidebar.getByRole("link", { name: "behalten", exact: true }).click();
+  await expect(rows).toHaveCount(10);
+  await expect(sidebar.getByRole("list", { name: "Tags" })).toHaveCount(0);
+
+  await sidebar.getByRole("link", { name: "Spiele", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await page.request.post("./api/v2/torrents/removeCategories", { form: { categories: "Spiele" } });
+  await expect(rows).toHaveCount(0);
+  await sidebar.getByRole("link", { name: "Spiele", exact: true }).click();
+  await expect(rows).toHaveCount(10);
+  await expect(sidebar.getByRole("link", { name: "Spiele", exact: true })).toHaveCount(0);
+});

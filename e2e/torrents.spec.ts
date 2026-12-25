@@ -1,4 +1,4 @@
-import { expect, openTorrents, row, test } from "./fixtures";
+import { expect, manyTorrents, openTorrents, row, serverTorrent, test } from "./fixtures";
 
 test("shows the torrents of the mock with summary, counts and footer", async ({ page }) => {
   await openTorrents(page);
@@ -156,4 +156,113 @@ test("leaves out names with an excluded word", async ({ page }) => {
   await page.getByTestId("torrent-filter").fill("iso -cinnamon");
   await expect(page.getByTestId("torrent-row")).toHaveCount(all - 1);
   await expect(row(page, "linuxmint")).toHaveCount(0);
+});
+
+test("a filter takes hidden torrents out of the selection", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "Big Buck Bunny").getByRole("checkbox").click();
+  await page.getByTestId("torrent-filter").fill("ubuntu");
+  await expect(page.getByTestId("torrent-row")).toHaveCount(1);
+  await expect(page.getByTestId("row-count")).toHaveText("0 von 1 Zeilen ausgewählt.");
+  await expect(page.getByTestId("selection-count")).toHaveCount(0);
+  await page.getByTestId("torrent-table").focus();
+  await page.keyboard.press("Control+a");
+  await expect(page.getByTestId("selection-count")).toHaveText("1 ausgewählt");
+  await page.keyboard.press("Delete");
+  await page.getByRole("dialog").getByRole("button", { name: "Entfernen" }).click();
+  await expect(page.getByTestId("torrent-row")).toHaveCount(0);
+  await page.getByTestId("torrent-filter").fill("");
+  await expect(page.getByTestId("torrent-row")).toHaveCount(9);
+  await expect(row(page, "Big Buck Bunny")).toHaveAttribute("aria-selected", "false");
+});
+
+test("keys in the menu of a row leave the selected torrent alone", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "ubuntu-26.04").click();
+  const actions: string[] = [];
+  page.on("request", (r) => {
+    if (/torrents\/(stop|start|recheck)$/.test(r.url())) actions.push(`${r.url().split("/").pop()} ${r.postData()}`);
+  });
+  const button = row(page, "Big Buck Bunny").getByRole("button", { name: /^Aktionen für/ });
+  await button.click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // the menu moves the focus a moment after the key
+  const recheck = page.getByRole("menuitem", { name: /prüfen/ });
+  await recheck.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(recheck).not.toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(recheck).toBeFocused();
+  await expect(row(page, "ubuntu-26.04")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  const hash = (await serverTorrent(page, "Big Buck Bunny")).hash;
+  await expect.poll(() => actions).toEqual([`recheck hashes=${hash}`]);
+});
+
+test("Enter presses the focused button, a clicked name keeps the focus", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "ubuntu-26.04").click();
+  await page.getByRole("button", { name: "Nach Name sortieren" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
+  const name = row(page, "Big Buck Bunny").getByRole("button", { name: /^Big Buck/ });
+  await name.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("details-sheet").getByRole("heading", { name: "Big Buck Bunny" })).toBeVisible();
+  await expect(name).toBeFocused();
+});
+
+test("Shift and a click select the row when the first one is filtered out", async ({ page }) => {
+  await openTorrents(page);
+  await row(page, "Big Buck Bunny").click();
+  await page.getByTestId("torrent-filter").fill("iso");
+  await row(page, "ubuntu-26.04").click({ modifiers: ["Shift"], position: { x: 600, y: 20 } });
+  await expect(row(page, "ubuntu-26.04")).toHaveAttribute("aria-selected", "true");
+});
+
+test("the question for removing is gone after leaving the page", async ({ page }) => {
+  await page.goto("./#/rss");
+  await openTorrents(page);
+  await row(page, "Big Buck Bunny").click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId("torrent-table")).toHaveCount(0);
+  await page.goForward();
+  await expect(row(page, "Big Buck Bunny")).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("exports more torrents than Chrome downloads at once", async ({ page }) => {
+  await manyTorrents(page, 15);
+  await page.route("**/torrents/export*", (r) =>
+    r.fulfill({ body: "d4:infoe", headers: { "content-type": "application/x-bittorrent" } }),
+  );
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await openTorrents(page);
+  await page.getByTestId("torrent-table").focus();
+  await page.keyboard.press("Control+a");
+  await page.getByRole("button", { name: "Weitere Aktionen" }).click();
+  await page.getByRole("menuitem", { name: /\.torrent/ }).click();
+  await expect.poll(() => downloads, { timeout: 15_000 }).toBe(15);
+});
+
+test("the menu of a row stays open when the row moves out of sight", async ({ page }) => {
+  const list = await manyTorrents(page, 300);
+  await openTorrents(page);
+  await page.getByRole("button", { name: "Nach Tempo sortieren" }).click();
+  await expect(page.getByTestId("torrent-row").first()).toContainText("Torrent 299");
+  await row(page, "Torrent 299")
+    .getByRole("button", { name: /^Aktionen für/ })
+    .click();
+  await expect(page.getByRole("menu")).toContainText("Torrent 299");
+  list.change({ 299: { dlspeed: 0 } });
+  await expect(page.getByTestId("torrent-row").first()).toContainText("Torrent 298");
+  await expect(page.getByRole("menu")).toContainText("Torrent 299");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });

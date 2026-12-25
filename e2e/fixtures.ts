@@ -50,3 +50,40 @@ export async function serverTorrent(page: Page, name: string): Promise<Record<st
   if (!found) throw new Error(`no torrent ${name}`);
   return { hash: found[0], ...found[1] };
 }
+
+/** Replaces the list with `n` loading torrents, "Torrent 0" the slowest; `change` goes out with the next poll. */
+export async function manyTorrents(page: Page, n: number) {
+  const hash = (i: number | string) => Number(i).toString(16).padStart(40, "0");
+  let changes: Record<string, object> = {};
+  let rid = 0;
+  await page.route("**/sync/maindata*", async (route) => {
+    rid++;
+    if (route.request().url().endsWith("rid=0")) {
+      const data = (await (await route.fetch()).json()) as { torrents: Record<string, object> };
+      const [base] = Object.values(data.torrents);
+      const entries = Array.from({ length: n }, (_, i) => [
+        hash(i),
+        { ...base, name: `Torrent ${i}`, state: "downloading", progress: 0.5, dlspeed: (i + 1) * 1000 },
+      ]);
+      return route.fulfill({ json: { ...data, rid, torrents: Object.fromEntries(entries) } });
+    }
+    const torrents = changes;
+    changes = {};
+    return route.fulfill({ json: { rid, torrents } });
+  });
+  return {
+    change(next: Record<number, object>) {
+      changes = Object.fromEntries(Object.entries(next).map(([i, delta]) => [hash(i), delta]));
+    },
+  };
+}
+
+/** The answer of torrents/files for a torrent with `n` files in one folder. */
+export const manyFiles = (n: number) =>
+  Array.from({ length: n }, (_, index) => ({
+    index,
+    name: `Pack/img_${String(index).padStart(4, "0")}.jpg`,
+    size: 1e6,
+    progress: 0.5,
+    priority: 1,
+  }));

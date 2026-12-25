@@ -23,6 +23,16 @@
   "add_default": "Wie eingestellt",
   "add_description": "Magnet-Link einfügen oder eine .torrent-Datei wählen.",
   "add_dl_limit": "↓ Limit",
+  "add_failed": [
+    {
+      "declarations": ["input n", "local p = n: plural"],
+      "selectors": ["p"],
+      "match": {
+        "p=one": "Ein Torrent wurde nicht hinzugefügt, vielleicht ist er schon da.",
+        "p=other": "{n} Torrents wurden nicht hinzugefügt, vielleicht sind sie schon da."
+      }
+    }
+  ],
   "add_files_choose": ".torrent-Dateien wählen",
   "add_files_choose_files": "Dateien wählen",
   "add_files_hide": "Ausblenden",
@@ -271,6 +281,7 @@
   "feed_remove_title": "{name} entfernen?",
   "file_download": "{name} herunterladen",
   "files_all": "Alle Dateien",
+  "files_all_found": "Alle gefundenen Dateien",
   "files_filter": "Dateien filtern …",
   "files_load_all": "Alle laden",
   "files_no_metadata": "Die Dateiliste kommt, sobald die Infos zum Torrent da sind.",

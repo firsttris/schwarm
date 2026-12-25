@@ -36,4 +36,10 @@ describe("file tree", () => {
     expect(root?.children).toHaveLength(n);
     expect(root?.indices).toHaveLength(n);
   });
+
+  it("lets a filtered folder stand only for the files it shows", () => {
+    const [root] = filterTree(buildFileTree(files), "movie");
+    expect(root).toMatchObject({ indices: [0], priority: 1 });
+    expect(filterTree(buildFileTree(files), "srt")[0]).toMatchObject({ indices: [1, 2], priority: MIXED });
+  });
 });

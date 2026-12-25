@@ -188,8 +188,23 @@ export function AppSidebar() {
   const close = () => setOpenMobile(false);
 
   const torrents = useMemo(() => Object.values(data?.torrents ?? {}), [data?.torrents]);
-  const categories = useMemo(() => categoryTree(Object.keys(data?.categories ?? {})), [data?.categories]);
-  const hosts = useMemo(() => trackerHosts(data?.trackers ?? {}), [data?.trackers]);
+  // The active filter keeps its entry when qBittorrent no longer has it (deleted, no more errors):
+  // that is where it is switched off
+  const active = onTorrents ? search : {};
+  const activeCategory = active.category === UNCATEGORIZED ? undefined : active.category;
+  const activeHost = active.tracker?.startsWith("\0") ? undefined : active.tracker;
+  const categories = useMemo(
+    () =>
+      categoryTree([...new Set([...Object.keys(data?.categories ?? {}), ...(activeCategory ? [activeCategory] : [])])]),
+    [data?.categories, activeCategory],
+  );
+  const tags = data?.tags ?? [];
+  const shownTags = active.tag && !tags.includes(active.tag) ? [...tags, active.tag] : tags;
+  const hosts = useMemo(() => {
+    const map = trackerHosts(data?.trackers ?? {});
+    if (activeHost && !map.has(activeHost)) map.set(activeHost, new Set());
+    return map;
+  }, [data?.trackers, activeHost]);
   const moreStatus = statusFilters.filter((f) => !mainStatusFilters.includes(f));
   const moreActive = onTorrents && moreStatus.includes(status);
 
@@ -294,7 +309,7 @@ export function AppSidebar() {
                 </SidebarMenuItem>
               </FilterMenu>
             ))}
-            {uncategorized > 0 && (
+            {(uncategorized > 0 || active.category === UNCATEGORIZED) && (
               <FilterMenu filter={{ category: UNCATEGORIZED }} label={m.uncategorized()} onAction={close}>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={onTorrents && search.category === UNCATEGORIZED}>
@@ -310,7 +325,7 @@ export function AppSidebar() {
           </SidebarMenu>
         </SidebarGroup>
 
-        {(data?.tags.length ?? 0) > 0 && (
+        {shownTags.length > 0 && (
           <SidebarGroup>
             <SidebarGroupLabel>{m.tags()}</SidebarGroupLabel>
             <SidebarGroupAction title={m.manage_tags()} onClick={() => openManage("tags")}>
@@ -318,7 +333,7 @@ export function AppSidebar() {
               <span className="sr-only">{m.manage_tags()}</span>
             </SidebarGroupAction>
             <ul className="flex flex-wrap gap-1.5 px-2" aria-label={m.tags()}>
-              {data?.tags.map((tag) => {
+              {shownTags.map((tag) => {
                 const active = onTorrents && search.tag === tag;
                 return (
                   <FilterMenu key={tag} filter={{ tag }} label={tag} onAction={close}>
@@ -361,7 +376,7 @@ export function AppSidebar() {
                   </SidebarMenuItem>
                 </FilterMenu>
               ))}
-            {trackerless > 0 && (
+            {(trackerless > 0 || active.tracker === TRACKERLESS) && (
               <FilterMenu filter={{ tracker: TRACKERLESS }} label={m.trackerless()} onAction={close}>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKERLESS}>
@@ -373,7 +388,7 @@ export function AppSidebar() {
                 </SidebarMenuItem>
               </FilterMenu>
             )}
-            {trackerWarning > 0 && (
+            {(trackerWarning > 0 || active.tracker === TRACKER_WARNING) && (
               <FilterMenu filter={{ tracker: TRACKER_WARNING }} label={m.tracker_warning()} onAction={close}>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild isActive={onTorrents && search.tracker === TRACKER_WARNING}>
@@ -385,7 +400,7 @@ export function AppSidebar() {
                 </SidebarMenuItem>
               </FilterMenu>
             )}
-            {trackerError > 0 && (
+            {(trackerError > 0 || active.tracker === TRACKER_ERROR) && (
               <FilterMenu filter={{ tracker: TRACKER_ERROR }} label={m.tracker_error()} onAction={close}>
                 <SidebarMenuItem>
                   <SidebarMenuButton

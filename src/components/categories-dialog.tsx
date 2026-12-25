@@ -166,6 +166,19 @@ function CategoryForm({
  * and remove the unused ones. qBittorrent cannot rename a category, so the name is fixed.
  */
 export function CategoriesDialog() {
+  const { open } = manageStore.use();
+  const close = () => manageStore.set((s) => ({ ...s, open: false }));
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-[536px]" data-testid="manage-dialog">
+        <CategoriesAndTags />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Its own component, so nothing is counted with every poll while the dialog is closed. */
+function CategoriesAndTags() {
   const state = manageStore.use();
   const { data } = useMaindata();
   const run = useRunAction();
@@ -189,7 +202,6 @@ export function CategoriesDialog() {
     (c) => usage(c.name) === 0 && !categories.some((o) => o.name.startsWith(`${c.name}/`) && usage(o.name) > 0),
   );
   const unusedTags = tags.filter((t) => tagUsage(t) === 0);
-  const close = () => manageStore.set((s) => ({ ...s, open: false }));
 
   const saveCategory = async (name: string, options: CategoryOptions) => {
     const existing = editing?.kind === "edit";
@@ -241,144 +253,142 @@ export function CategoriesDialog() {
   const unusedCount = state.tab === "categories" ? unusedCategories.length : unusedTags.length;
 
   return (
-    <Dialog open={state.open} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-[536px]" data-testid="manage-dialog">
-        <DialogHeader>
-          <DialogTitle>{m.manage_title()}</DialogTitle>
-          <DialogDescription>{m.manage_text()}</DialogDescription>
-        </DialogHeader>
-        <Tabs value={state.tab} onValueChange={(v) => manageStore.set({ open: true, tab: v as "categories" | "tags" })}>
-          <TabsList className="w-full">
-            <TabsTrigger value="categories">{m.categories()}</TabsTrigger>
-            <TabsTrigger value="tags">{m.tags()}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+    <>
+      <DialogHeader>
+        <DialogTitle>{m.manage_title()}</DialogTitle>
+        <DialogDescription>{m.manage_text()}</DialogDescription>
+      </DialogHeader>
+      <Tabs value={state.tab} onValueChange={(v) => manageStore.set({ open: true, tab: v as "categories" | "tags" })}>
+        <TabsList className="w-full">
+          <TabsTrigger value="categories">{m.categories()}</TabsTrigger>
+          <TabsTrigger value="tags">{m.tags()}</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-        {state.tab === "categories" ? (
-          <div className="overflow-hidden rounded-lg border text-sm" data-testid="category-list">
-            {categories.length === 0 && !editing && (
-              <p className="p-4 text-center text-muted-foreground">{m.categories_none()}</p>
-            )}
-            {categories.map((c) => {
-              const cat = data?.categories[c.name];
-              const n = countBy(torrents, (t) => matchesCategory(t, c.name));
-              if (editing?.kind === "edit" && editing.name === c.name) {
-                return (
-                  <CategoryForm
-                    key={c.name}
-                    editing={editing}
-                    initial={cat}
-                    onCancel={() => setEditing(null)}
-                    onSave={saveCategory}
-                  />
-                );
-              }
+      {state.tab === "categories" ? (
+        <div className="overflow-hidden rounded-lg border text-sm" data-testid="category-list">
+          {categories.length === 0 && !editing && (
+            <p className="p-4 text-center text-muted-foreground">{m.categories_none()}</p>
+          )}
+          {categories.map((c) => {
+            const cat = data?.categories[c.name];
+            const n = countBy(torrents, (t) => matchesCategory(t, c.name));
+            if (editing?.kind === "edit" && editing.name === c.name) {
               return (
-                <div
+                <CategoryForm
                   key={c.name}
-                  className={cn(
-                    "flex items-center gap-3 border-b py-2 pr-2 last:border-b-0",
-                    selected === c.name && "bg-muted/60",
-                  )}
-                  style={{ paddingLeft: 12 + c.depth * 16 }}
-                >
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 flex-col text-left"
-                    onClick={() => setSelected(selected === c.name ? null : c.name)}
-                    aria-pressed={selected === c.name}
-                  >
-                    <span className="truncate font-medium">{c.name}</span>
-                    <span className="truncate font-mono text-muted-foreground text-xs">
-                      {cat?.savePath || m.category_default_path()}
-                    </span>
-                  </button>
-                  <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{usageText(n)}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={m.edit_name({ name: c.name })}
-                    onClick={() => setEditing({ kind: "edit", name: c.name })}
-                  >
-                    <PencilIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={m.delete_name({ name: c.name })}
-                    onClick={() => removeCategory(c.name)}
-                  >
-                    <Trash2Icon className="text-muted-foreground" />
-                  </Button>
-                </div>
+                  editing={editing}
+                  initial={cat}
+                  onCancel={() => setEditing(null)}
+                  onSave={saveCategory}
+                />
               );
-            })}
-            {editing?.kind === "new" && (
-              <CategoryForm editing={editing} onCancel={() => setEditing(null)} onSave={saveCategory} />
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <form onSubmit={addTag} className="flex gap-2">
-              <Input
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                placeholder={m.tags_new_placeholder()}
-                aria-label={m.tags_new()}
-              />
-              <Button type="submit" disabled={!newTag.trim()}>
-                <PlusIcon /> {m.tag()}
-              </Button>
-            </form>
-            <div className="overflow-hidden rounded-lg border text-sm" data-testid="tag-list">
-              {tags.length === 0 && <p className="p-4 text-center text-muted-foreground">{m.tags_none()}</p>}
-              {tags.map((tag) => (
-                <div key={tag} className="flex items-center gap-3 border-b py-2 pr-2 pl-3 last:border-b-0">
-                  <span className="min-w-0 flex-1 truncate font-medium">{tag}</span>
-                  <span className="text-[13px] text-muted-foreground tabular-nums">{usageText(tagUsage(tag))}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={m.delete_name({ name: tag })}
-                    onClick={() => removeTag(tag)}
-                  >
-                    <Trash2Icon className="text-muted-foreground" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            disabled={unusedCount === 0}
-            onClick={removeUnused}
-          >
-            {m.remove_unused()}
-          </Button>
-          <span className="flex-1" />
-          {state.tab === "categories" && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!selected}
-                title={selected ? undefined : m.subcategory_hint()}
-                onClick={() => selected && setEditing({ kind: "new", parent: selected })}
+            }
+            return (
+              <div
+                key={c.name}
+                className={cn(
+                  "flex items-center gap-3 border-b py-2 pr-2 last:border-b-0",
+                  selected === c.name && "bg-muted/60",
+                )}
+                style={{ paddingLeft: 12 + c.depth * 16 }}
               >
-                {m.subcategory()}
-              </Button>
-              <Button size="sm" onClick={() => setEditing({ kind: "new" })}>
-                <PlusIcon /> {m.category()}
-              </Button>
-            </>
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 flex-col text-left"
+                  onClick={() => setSelected(selected === c.name ? null : c.name)}
+                  aria-pressed={selected === c.name}
+                >
+                  <span className="truncate font-medium">{c.name}</span>
+                  <span className="truncate font-mono text-muted-foreground text-xs">
+                    {cat?.savePath || m.category_default_path()}
+                  </span>
+                </button>
+                <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{usageText(n)}</span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={m.edit_name({ name: c.name })}
+                  onClick={() => setEditing({ kind: "edit", name: c.name })}
+                >
+                  <PencilIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={m.delete_name({ name: c.name })}
+                  onClick={() => removeCategory(c.name)}
+                >
+                  <Trash2Icon className="text-muted-foreground" />
+                </Button>
+              </div>
+            );
+          })}
+          {editing?.kind === "new" && (
+            <CategoryForm editing={editing} onCancel={() => setEditing(null)} onSave={saveCategory} />
           )}
         </div>
-      </DialogContent>
-    </Dialog>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <form onSubmit={addTag} className="flex gap-2">
+            <Input
+              value={newTag}
+              onChange={(e) => setNewTag(e.target.value)}
+              placeholder={m.tags_new_placeholder()}
+              aria-label={m.tags_new()}
+            />
+            <Button type="submit" disabled={!newTag.trim()}>
+              <PlusIcon /> {m.tag()}
+            </Button>
+          </form>
+          <div className="overflow-hidden rounded-lg border text-sm" data-testid="tag-list">
+            {tags.length === 0 && <p className="p-4 text-center text-muted-foreground">{m.tags_none()}</p>}
+            {tags.map((tag) => (
+              <div key={tag} className="flex items-center gap-3 border-b py-2 pr-2 pl-3 last:border-b-0">
+                <span className="min-w-0 flex-1 truncate font-medium">{tag}</span>
+                <span className="text-[13px] text-muted-foreground tabular-nums">{usageText(tagUsage(tag))}</span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={m.delete_name({ name: tag })}
+                  onClick={() => removeTag(tag)}
+                >
+                  <Trash2Icon className="text-muted-foreground" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+          disabled={unusedCount === 0}
+          onClick={removeUnused}
+        >
+          {m.remove_unused()}
+        </Button>
+        <span className="flex-1" />
+        {state.tab === "categories" && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!selected}
+              title={selected ? undefined : m.subcategory_hint()}
+              onClick={() => selected && setEditing({ kind: "new", parent: selected })}
+            >
+              {m.subcategory()}
+            </Button>
+            <Button size="sm" onClick={() => setEditing({ kind: "new" })}>
+              <PlusIcon /> {m.category()}
+            </Button>
+          </>
+        )}
+      </div>
+    </>
   );
 }
