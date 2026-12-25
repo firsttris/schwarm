@@ -26,7 +26,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Status filters (all, downloading, seeding, completed, running, stopped, active, inactive, stalled, stalled up/down, checking, moving, errored) | Sidebar: the five common ones, the rest under "Mehr" | 1 |
 | Categories with subcategories | Sidebar, indented | 1 |
 | Tags and trackers as filters | Sidebar groups | 1 |
-| Filter by name, save path, info hash, regex | Filter field with options; on the phone a search field. The sorting stays in the browser, filters last until a reload | 1 |
+| Filter by name, save path, info hash, regex, excluded words (`-word`) | Filter field with options; on the phone a search field. The sorting stays in the browser, filters last until a reload | 1 |
 | 36 columns, selectable and sortable | 6 default columns, "Ansicht" column menu; phone: sort menu. One scrolling, virtualised list without pages | 1 |
 
 ## Torrent details

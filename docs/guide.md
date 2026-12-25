@@ -9,10 +9,10 @@ where each one lives compared with the stock WebUI, see the [feature map](featur
 - **Data table**: selection, sorting, 38 columns to choose from in "View"; one scrolling list, also
   with thousands of torrents. The sorting is remembered.
 - **Filters**: status, categories (with subcategories), tags and trackers in the sidebar; a filter
-  field that searches the name, the save path or the info hash, also with a regular expression;
-  status and category filter buttons. Right-click a category, tag or tracker in the sidebar to start,
-  stop or remove all its torrents, to edit the category (folders and how long to share) or to
-  remove a tracker everywhere.
+  field that searches the name, the save path or the info hash, with `-word` for what must not be in
+  it, also with a regular expression; status and category filter buttons. Right-click a category,
+  tag or tracker in the sidebar to start, stop or remove all its torrents, to edit the category
+  (folders and how long to share) or to remove a tracker everywhere.
 - **Actions** in the context menu, the row menu and the toolbar: start, stop, force start, category,
   tags, set location, rename, queue, automatic management, sequential download, first and last
   pieces first, super seeding, recheck, reannounce, copy (name, hashes, magnet link, path),
