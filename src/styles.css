@@ -137,3 +137,8 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+/* Under the login (login-screen.tsx) the app stays, but neither eye, keyboard nor screen reader gets there */
+html[data-login] body > :not([data-login-layer]) {
+  visibility: hidden;
+}

@@ -61,9 +61,12 @@ function toSearch(params: Params): URLSearchParams {
 /** Polling gives up after this long, so a dead connection (sleep, VPN) shows. */
 const POLL_TIMEOUT = 20_000;
 
+/** A proxy's answers for a server it can't reach: 502 to 504, and Cloudflare's 520 to 530. */
+const proxyError = (status: number) => (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+
 /** True when no answer came from qBittorrent itself: network errors, timeouts, a proxy's 502. */
 export function isUnreachable(error: unknown): boolean {
-  if (error instanceof ApiError) return error.status >= 502 && error.status <= 504;
+  if (error instanceof ApiError) return proxyError(error.status);
   return error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError");
 }
 

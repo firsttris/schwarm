@@ -32,6 +32,13 @@ export function createStore<T>(key: string, initial: T) {
   return { get, set, subscribe, use };
 }
 
+const resets = new Set<() => void>();
+
+/** Everything typed, filtered or opened since the page was loaded, back to its start (logout). */
+export function resetMemoryStores() {
+  for (const reset of resets) reset();
+}
+
 /** The same without persistence, for UI state shared between distant components. */
 export function createMemoryStore<T>(initial: T) {
   let value = initial;
@@ -45,6 +52,7 @@ export function createMemoryStore<T>(initial: T) {
     listeners.add(l);
     return () => listeners.delete(l);
   };
+  resets.add(() => set(initial));
   const use = () => useSyncExternalStore(subscribe, get, get);
   return { get, set, subscribe, use };
 }

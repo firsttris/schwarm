@@ -48,6 +48,37 @@ test("says so too when the device itself has no network", async ({ page, context
   await expect(page.getByTestId("offline-banner")).toHaveCount(0, { timeout: 10_000 });
 });
 
+for (const [name, answer] of [
+  ["401, as for a wrong Host header", { status: 401, body: "Unauthorized" }],
+  ["500", { status: 500, body: "Internal Server Error" }],
+  ["the login page of a proxy", { status: 200, body: "<html>login</html>", contentType: "text/html" }],
+] as const) {
+  test(`says when something else answers: ${name}`, async ({ page }) => {
+    await openTorrents(page);
+    await page.route("**/api/v2/**", (route) => route.fulfill(answer));
+    const banner = page.getByTestId("offline-banner");
+    await expect(banner).toContainText("Unerwartete Antwort statt der Torrents", { timeout: 10_000 });
+    await expect(banner).toContainText("Die Angaben sind von");
+    await expect(banner.getByRole("button", { name: "Neu laden" })).toBeVisible();
+    await page.unroute("**/api/v2/**");
+    await expect(banner).toHaveCount(0, { timeout: 10_000 });
+  });
+}
+
+test("asks at once when the tab is looked at again", async ({ page }) => {
+  await openTorrents(page);
+  const show = (state: string) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }, state);
+  await show("hidden");
+  // the next answer starts the slow interval of a hidden tab
+  await page.waitForResponse("**/sync/maindata**");
+  await page.waitForTimeout(300);
+  await Promise.all([page.waitForRequest("**/sync/maindata**", { timeout: 1000 }), show("visible")]);
+});
+
 test("waits for qBittorrent instead of showing an empty list", async ({ page }) => {
   // no answer yet
   await page.route("**/api/v2/**", () => undefined);
@@ -77,7 +108,8 @@ test("settings keep density and columns in the browser", async ({ page }) => {
 });
 
 test("serves the build like qBittorrent: hash routes, no SPA fallback", async ({ page, request }) => {
-  expect((await request.get("./torrents")).status()).toBe(404);
+  // sendWebUIFile in webapplication.cpp: anything but a file of the folder is an error
+  expect((await request.get("./torrents")).status()).toBe(500);
   await page.goto("./#/torrents?status=seeding");
   await expect(page.getByTestId("torrent-row")).toHaveCount(4);
 });
