@@ -1,8 +1,19 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "./fixtures";
 import { test } from "./site";
 
 // Plain http on the LAN: no service worker, so the files of the old version are gone at once
 test.use({ serviceWorkers: "block" });
+
+/** Older Chrome keeps the failure until the page is loaded again, which the first click then does. */
+async function tryAgain(page: Page, button: string, result: Locator) {
+  let loads = 0;
+  page.on("load", () => loads++);
+  await page.getByRole("button", { name: button }).click();
+  await expect.poll(async () => loads > 0 || (await result.isVisible())).toBe(true);
+  if (loads) await page.getByRole("button", { name: button }).click();
+  await expect(result).toBeVisible();
+}
 
 test("a tab from before an update takes the new version by itself", async ({ page, site }) => {
   await page.goto(site.url);
@@ -54,8 +65,27 @@ test("a dialog that can't be loaded for want of a connection works at the next t
   await expect(page.getByText("Das konnte nicht geladen werden")).toBeVisible();
   await expect(page.getByTestId("torrent-row")).toHaveCount(10);
   await page.unroute("**/assets/add-torrent-dialog-*");
-  await page.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(page.getByTestId("add-dialog")).toBeVisible();
+  await tryAgain(page, "Hinzufügen", page.getByTestId("add-dialog"));
+});
+
+test("a file that fails twice: reload, but only after asking when something was typed", async ({ page, site }) => {
+  await page.goto(site.url);
+  await expect(page.getByTestId("torrent-row").first()).toBeVisible();
+  await page.route("**/assets/add-torrent-dialog-*", (route) => route.abort());
+  const add = page.getByRole("button", { name: "Hinzufügen" });
+  await add.click();
+  await expect(page.getByText("Das konnte nicht geladen werden")).toBeVisible();
+  await page.getByTestId("torrent-filter").fill("debian");
+  await add.click();
+  const reload = page.getByRole("button", { name: "Neu laden" });
+  await expect(reload).toBeVisible();
+  await expect(page.getByTestId("torrent-filter")).toHaveValue("debian");
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await expect(page.getByTestId("torrent-row")).toHaveCount(10);
+  // nothing typed now
+  await add.click();
+  await expect(page.getByText("Das konnte nicht geladen werden")).toBeVisible();
+  await Promise.all([page.waitForEvent("load"), add.click()]);
 });
 
 test("a part of a page says so in its place", async ({ page, site }) => {

@@ -12,15 +12,22 @@ export function lazyNamed<M extends Record<K, ComponentType<any>>, K extends key
   load: () => Promise<M>,
   name: K,
 ): M[K] {
+  let failed = false;
   // React.lazy keeps a failure for good; renew() is for the next try
   const make = () =>
     lazy(async () => {
       try {
         return { default: (await load())[name] };
       } catch (cause) {
-        throw new LoadError(cause, () => {
-          current = make();
-        });
+        const again = failed;
+        failed = true;
+        throw new LoadError(
+          cause,
+          () => {
+            current = make();
+          },
+          again,
+        );
       }
     });
   let current = make();

@@ -9,6 +9,7 @@ type Kind = Awaited<ReturnType<typeof reloadIfUpdated>>;
 
 const texts = {
   updated: () => [m.updated_title(), m.updated_text()] as const,
+  stuck: () => [m.load_failed_title(), m.load_stuck_text()] as const,
   failed: () => [m.load_failed_title(), m.load_failed_text()] as const,
   broken: () => [m.broken_title(), m.broken_text()] as const,
 };
@@ -50,7 +51,7 @@ export function Problem({ error, onRetry }: { error: unknown; onRetry: () => voi
         <p className="text-muted-foreground text-sm">{text}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
-        {kind !== "updated" && (
+        {kind !== "updated" && kind !== "stuck" && (
           <Button variant="outline" className="h-11 md:h-9" onClick={onRetry}>
             {m.problem_retry()}
           </Button>

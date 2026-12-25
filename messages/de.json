@@ -369,6 +369,7 @@
   "limits_title": "Limits",
   "limits_upload": "Upload",
   "load_failed_text": "Stimmt die Verbindung zu qBittorrent? Versuche es dann noch einmal.",
+  "load_stuck_text": "Lade die Seite neu, um weiterzumachen. Kopiere vorher, was du noch brauchst: Eingaben gehen dabei verloren.",
   "load_failed_title": "Das konnte nicht geladen werden",
   "loading_torrents": "Torrents werden geladen …",
   "location_hint": "qBittorrent verschiebt die Dateien dorthin.",
