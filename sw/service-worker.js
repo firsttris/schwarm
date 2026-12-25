@@ -49,9 +49,16 @@ self.addEventListener("fetch", (event) => {
   // the API is qBittorrent's: never from a cache
   if (request.url.startsWith(url("api/"))) return;
 
-  // the page: from qBittorrent while it answers, so an update shows at once; the copy offline
+  // the page: from qBittorrent while it answers, so an update shows at once; the copy offline and
+  // when a reverse proxy says that it can't reach qBittorrent (502 to 504, Cloudflare 520 to 530)
   if (request.mode === "navigate" || request.url === index || request.url === scope) {
-    event.respondWith(fetch(request).catch(async () => (await caches.match(index)) ?? Response.error()));
+    const down = ({ status }) => (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
+    event.respondWith(
+      fetch(request).then(
+        async (response) => (down(response) && (await caches.match(index))) || response,
+        async () => (await caches.match(index)) ?? Response.error(),
+      ),
+    );
     return;
   }
 
