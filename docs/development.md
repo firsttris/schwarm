@@ -40,7 +40,7 @@ bun run typecheck && bun run lint && bun run test && bun run build && bun run e2
 ```bash
 cd website && bun install
 bun run dev                              # preview
-bun run build && bun run check:dist      # as in CI
+bun run build && bun run typecheck && bun run check:dist   # as in CI
 ```
 
 ## Releases

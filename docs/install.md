@@ -48,7 +48,8 @@ the alternative WebUI to it (`[WebUI] AlternativeUIEnabled=true`,
 
 - qBittorrent 5.2 or newer turns the alternative WebUI off by itself: the first page load shows an
   error, after a reload its own WebUI is back.
-- With 5.0 and 5.1, first set `SCHWARM_WEBUI=false` and turn the alternative WebUI off in the settings.
+- With 5.0 and 5.1, set `SCHWARM_WEBUI=false` and turn the alternative WebUI off in the settings
+  before you remove the entry.
 
 ## By hand
 

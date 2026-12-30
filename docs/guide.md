@@ -26,8 +26,9 @@ One scrolling table, also with thousands of torrents.
 - **Queue**: move up and down from the menu, or drag rows while sorted by queue position.
 - **Quick search** (`/` or Ctrl+K): jump to a torrent, page or category, or run an action such as the
   slow mode or stopping everything.
-- **Finished downloads**: the tab title shows the speed; a browser notification is switched on under
-  "Interface" in the settings (needs HTTPS).
+- **Tab title**: shows the speed while something is transferring.
+- **Finished downloads**: switch on a browser notification under "Interface" in the settings (needs
+  HTTPS).
 
 | Key | Does |
 |---|---|
