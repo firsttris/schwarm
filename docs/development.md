@@ -5,7 +5,7 @@ description: >-
 
 # Development
 
-Requires [Bun](https://bun.sh) 1.4.
+You need [Bun](https://bun.sh) 1.4.
 
 ```bash
 git clone https://github.com/firsttris/schwarm && cd schwarm
@@ -20,9 +20,8 @@ bun run dev   # Vite on http://localhost:5173 with a mock qBittorrent (dev/mock-
 React, TanStack Router (hash history), Query, Table and Virtual, Tailwind CSS 4 with shadcn/ui
 components, Paraglide (German, English), uPlot, Vitest and Playwright.
 
-The build output works from any folder and without a server-side fallback: hash routing, relative
-asset paths, nothing loaded from other origins (fonts and icons are bundled). Details in the
-[specification](spec.md).
+The build must work from any folder without a server-side fallback: hash routing, relative asset
+paths, nothing from other origins. Why: [specification](spec.md).
 
 ## Checks
 
@@ -46,9 +45,9 @@ bun run build && bun run check:dist      # as in CI
 
 ## Releases
 
-A release is the *Bump version* action, which tags `vX.Y.Z`; the release workflow attaches
+Run the *Bump version* action: it tags `vX.Y.Z`, and the release workflow attaches
 `schwarm-vX.Y.Z.zip` and publishes the Docker mod.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please run the checks above before opening a pull request.
+Issues and pull requests are welcome; run the checks first.
