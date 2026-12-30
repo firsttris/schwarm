@@ -5,11 +5,8 @@ description: >-
 
 # Install
 
-Schwarm is a folder of static files. qBittorrent serves it as its **alternative WebUI**; it talks to
-the same WebUI API and uses qBittorrent's own login. Your browser remembers its display settings;
-columns and a few more are also kept in qBittorrent (5.2 or newer), so all your devices share them.
-
-Requires qBittorrent 5.0 or newer (built against 5.3, WebUI API 2.16).
+Schwarm is a folder of static files that qBittorrent serves as its **alternative WebUI**, with
+qBittorrent's own login. You need qBittorrent 5.0 or newer (built against 5.3, WebUI API 2.16).
 
 ## Docker mod for `linuxserver/qbittorrent`
 
@@ -34,8 +31,8 @@ One line in the container's environment: Schwarm is set up and updated with ever
     Environment=DOCKER_MODS=tristanteu/schwarm:latest
     ```
 
-Recreate the container and open the web UI as before. At start the mod puts Schwarm into
-`/schwarm` and sets qBittorrent's alternative WebUI to it (`[WebUI] AlternativeUIEnabled=true`,
+Recreate the container and open the web UI as before. The mod puts Schwarm into `/schwarm` and sets
+the alternative WebUI to it (`[WebUI] AlternativeUIEnabled=true`,
 `RootFolder=/schwarm` in `/config/qBittorrent/qBittorrent.conf`).
 
 - The same image is at `ghcr.io/firsttris/schwarm`.
@@ -47,10 +44,11 @@ Recreate the container and open the web UI as before. At start the mod puts Schw
 |---|---|---|
 | `SCHWARM_WEBUI` | `true` | `false`: only put the files into `/schwarm`, leave the WebUI setting as it is |
 
-**Remove**: take the `DOCKER_MODS` entry out and recreate the container. qBittorrent 5.2 or newer
-finds no Schwarm any more and turns the alternative WebUI off by itself: the first page load shows an
-error, after a reload its own WebUI is back. With 5.0 and 5.1 set
-`SCHWARM_WEBUI=false` and turn the alternative WebUI off in the settings before you remove the entry.
+**Remove**: take the `DOCKER_MODS` entry out and recreate the container.
+
+- qBittorrent 5.2 or newer turns the alternative WebUI off by itself: the first page load shows an
+  error, after a reload its own WebUI is back.
+- With 5.0 and 5.1, first set `SCHWARM_WEBUI=false` and turn the alternative WebUI off in the settings.
 
 ## By hand
 
@@ -78,3 +76,6 @@ cd /path/to/qbittorrent/config && curl -L -o schwarm.zip \
 
 On the phone or desktop: *Add to home screen* or *Install* in the browser. Over HTTPS (e.g. behind a
 reverse proxy) it also starts when qBittorrent can't be reached.
+
+The browser remembers your display settings; columns and a few more are also kept in qBittorrent
+(5.2 or newer), so all your devices share them.
