@@ -1,3 +1,8 @@
+---
+description: >-
+  Short answers about Schwarm: Docker, supported qBittorrent versions, login, VPN containers, how it compares and where to report a bug.
+---
+
 # FAQ
 
 ## Is there a modern web UI for qBittorrent?

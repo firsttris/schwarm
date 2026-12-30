@@ -1,3 +1,8 @@
+---
+description: >-
+  Install Schwarm as the alternative WebUI of qBittorrent: as a Docker mod for linuxserver/qbittorrent, by hand from the release ZIP, or in other Docker images.
+---
+
 # Install
 
 Schwarm is a folder of static files. qBittorrent serves it as its **alternative WebUI**; it talks to

@@ -1,3 +1,7 @@
+---
+description: The specification of Schwarm, a web UI served by qBittorrent itself - constraints from its file serving, release, stack, design rules and data handling.
+---
+
 # Schwarm – specification
 
 Schwarm is a new web UI for qBittorrent. It replaces the stock WebUI and VueTorrent with a calm,
@@ -66,7 +70,7 @@ Follow `firsttris/workflows` → `tech-stack.md`. For this project:
 
 The mockup is the look to follow: claude.ai artifact
 <https://claude.ai/artifact/DPwC4irUVMArNCA7E1Fg3Z>, page **"shadcn"** (page "Entwurf 1" is
-discarded). The sources of its screens are in [`docs/mockup/`](mockup/) as `.dc.html` files (HTML
+discarded). The sources of its screens are in [`docs/mockup/`](mockup/README.md) as `.dc.html` files (HTML
 with inline styles and a small template syntax; read them for layout, spacing and copy). The
 **Funktionsliste** artboard maps every qBittorrent feature to its place in Schwarm; its content is
 in [`features.md`](features.md).

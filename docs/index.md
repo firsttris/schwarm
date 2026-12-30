@@ -6,19 +6,22 @@ hide:
   - toc
 ---
 
-<div class="hero" markdown>
+<div class="showcase-hero" markdown>
 
 # Schwarm
 
-<p class="tagline">A calm, modern web UI for qBittorrent, for the desktop and the phone.
+<p class="showcase-claim">A calm, modern web UI for qBittorrent, for the desktop and the phone.
 Static files that qBittorrent serves itself: no server, no container, nothing else to run.</p>
 
 [Install :material-download:](install.md){ .md-button .md-button--primary }
 [See the features](guide.md){ .md-button }
 [GitHub :fontawesome-brands-github:](https://github.com/firsttris/schwarm){ .md-button }
 
-![Schwarm: torrent list with sidebar filters, progress, speed and ratio](screenshots/desktop-list-light.png){ .only-light }
-![Schwarm: torrent list with sidebar filters, progress, speed and ratio](screenshots/desktop-list-dark.png){ .only-dark }
+</div>
+
+<div class="showcase-shot showcase-shot--hero" markdown>
+![Schwarm: torrent list with sidebar filters, progress, speed and ratio](screenshots/desktop-list-light.png#only-light){ width="2880" height="1800" }
+![Schwarm: torrent list with sidebar filters, progress, speed and ratio](screenshots/desktop-list-dark.png#only-dark){ width="2880" height="1800" }
 
 </div>
 
@@ -67,7 +70,7 @@ ones one level deeper.
 
     ---
 
-    Filters by status, category, tag and tracker, 25 columns, context menu, drag & drop for the
+    Filters by status, category, tag and tracker, 38 columns, context menu, drag & drop for the
     queue, keyboard shortcuts.
 
 -   :material-file-tree: **Details**

@@ -1,0 +1,18 @@
+/* The pictures of the start page under "Light, dark, German, English" and of screenshots.md */
+.sl-markdown-content .shots > p {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.sl-markdown-content .shots img {
+  margin: 0;
+  border: 1px solid var(--dt-line);
+  border-radius: 0.5rem;
+}
+
+/* Phone pictures: narrow ones, centred */
+.sl-markdown-content .shots.phone > p {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 14rem));
+  justify-content: center;
+}

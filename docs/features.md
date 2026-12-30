@@ -1,3 +1,7 @@
+---
+description: Every feature of the qBittorrent 5.3.0 WebUI and where it is in Schwarm, for the torrent list, details, adding, other areas and settings.
+---
+
 # Feature map: qBittorrent 5.3.0 WebUI → Schwarm
 
 Everything the stock WebUI of qBittorrent 5.3.0 can do (from `src/webui/www/private` and

@@ -1,3 +1,8 @@
+---
+title: Mockup
+description: The screens of the design mockup for Schwarm, one HTML file each, and what each of them shows.
+---
+
 # Mockup
 
 The screens of the design mockup (claude.ai artifact

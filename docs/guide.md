@@ -1,3 +1,8 @@
+---
+description: >-
+  What Schwarm can do: torrent list, details, adding torrents, categories and speed limits, search, RSS auto-downloader and every qBittorrent setting.
+---
+
 # Features
 
 Every feature of qBittorrent's WebUI, the common ones first, the rare ones one level deeper. For

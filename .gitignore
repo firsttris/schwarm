@@ -10,5 +10,4 @@ playwright-report/
 blob-report/
 *.tsbuildinfo
 .DS_Store
-site/
-.cache/
+website/.astro/

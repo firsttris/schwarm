@@ -1,3 +1,8 @@
+---
+description: >-
+  Work on Schwarm: run it with a mock qBittorrent, the stack, the checks, the documentation website and releases.
+---
+
 # Development
 
 Requires [Bun](https://bun.sh) 1.4.
@@ -29,12 +34,14 @@ bun run typecheck && bun run lint && bun run test && bun run build && bun run e2
 
 ## Documentation
 
-This site is built from `docs/` with [Zensical](https://zensical.org) (`zensical.toml`) and
-published to GitHub Pages on every push to `main` (`.github/workflows/docs.yml`).
+`website/` builds `docs/` into <https://firsttris.github.io/schwarm/> (Astro Starlight,
+[@speicherstadt/docs](https://github.com/Speicherstadt/bausteine)); a push to `main` publishes it
+(`.github/workflows/docs.yml`).
 
 ```bash
-pip install -r requirements-docs.txt
-zensical serve   # http://localhost:8000
+cd website && bun install
+bun run dev                              # preview
+bun run build && bun run check:dist      # as in CI
 ```
 
 ## Releases
