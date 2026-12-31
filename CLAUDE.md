@@ -12,6 +12,10 @@ Read before starting:
 - [`docs/features.md`](docs/features.md): every qBittorrent feature and its place in Schwarm.
 - [`docs/mockup/`](docs/mockup/): the screens of the design mockup (the look to follow).
 
+`website/` builds `docs/` into <https://firsttris.github.io/schwarm/>. Write as much as needed and as little as
+possible; start page and overview exist in English and German (`docs/de/`), changed in the same pull request.
+Every change to Markdown gets the `docs-review` skill (`.agents/skills/`).
+
 ## Reference implementations
 
 Base details on the sources, not on memory. Clone them shallowly (`git clone --depth 1`) into the

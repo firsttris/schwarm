@@ -1,11 +1,15 @@
+---
+description: Every feature of the qBittorrent 5.3.0 WebUI and where it is in Schwarm, for the torrent list, details, adding, other areas and settings.
+---
+
 # Feature map: qBittorrent 5.3.0 WebUI → Schwarm
 
-Everything the stock WebUI of qBittorrent 5.3.0 can do (from `src/webui/www/private` and
-`src/webui/api`), and where it goes in Schwarm. "Milestone" refers to [`spec.md`](spec.md).
+Where everything the stock WebUI of qBittorrent 5.3.0 can do (`src/webui/www/private`,
+`src/webui/api`) is in Schwarm. What needs a qBittorrent newer than 5.0 is listed in
+`src/lib/features.ts` and not offered on older ones.
 
-Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stock WebUI
-(`src/webui/www/private`) found missing afterwards, "8" what a review of the app added.
-`src/lib/features.ts` lists what needs a qBittorrent newer than 5.0; older ones do not get it offered.
+"Milestone" refers to [`spec.md`](spec.md): 1–6 are done, "7" was found missing afterwards by
+comparing the 5.3 API with the stock WebUI, "8" was added by a review of the app.
 
 ## Torrent list
 
@@ -16,9 +20,9 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Set location, rename, rename files (several, with pattern) | Context menu; set location and the torrent name in a simple dialog, file renaming as its own dialog | 1 (menu, location, name), 2 (files) |
 | Category and tags | Context menu with submenus, bulk actions | 1 |
 | Automatic torrent management, super seeding, sequential download, first/last piece first | Context menu → "Erweitert" as checkbox items | 1 |
-| Per-torrent limits: download, upload, ratio and seeding time | Context menu → "Limits …" (one dialog for all); for several torrents only what was changed is sent, different values show as "verschieden" | 2 |
+| Per-torrent limits: download, upload, ratio and seeding time | Context menu → "Limits …" (one dialog); with several torrents only changes are sent, differing values show as "verschieden" | 2 |
 | Force recheck, force reannounce | Context menu | 1 |
-| Queue: top, up, down, bottom | Context menu → "Warteschlange" (shown when queueing is on); drag rows while sorted by the "Warteschlange" column (one or two requests with `topPrio`/`bottomPrio` for any distance) | 1 (menu), 2 (drag) |
+| Queue: top, up, down, bottom | Context menu → "Warteschlange" (shown when queueing is on); drag rows while sorted by the "Warteschlange" column | 1 (menu), 2 (drag) |
 | Copy: name, info hash v1/v2, magnet, torrent ID, comment, content path | Context menu → "Kopieren" | 1 |
 | Export .torrent | Context menu | 1 |
 | Start all / stop all, pause/resume session | Menu behind the app name in the sidebar ("Alles anhalten" / "Weitermachen") | 2 |
@@ -59,11 +63,11 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
-| Search: start/stop, filter results (size, seeds), download, open description | Page "Suche": category, sources to search (all enabled plugins or a choice, kept in the browser), filter by source, min. seeds, max. size, sorting; "Laden" opens the add dialog with the plugin as downloader | 3 |
+| Search: start/stop, filter results (size, seeds), download, open description | Page "Suche": category, sources to search (all enabled plugins or a choice, kept in the browser), filter by source, min. seeds, max. size, sorting; "Laden" opens the add dialog | 3 |
 | Search plugins: install (URL or path), update, enable, uninstall | Settings → "Suche & RSS" | 3 |
 | RSS: feeds and folders, articles, mark read, refresh, edit feed URL | Page "RSS" → "Feeds": three columns (phone: list, with a menu for the chosen feed or folder), "Laden" opens the add dialog, "Regel daraus machen"; unread count in the navigation | 4 |
 | Refresh interval of one feed (`rss/setFeedRefreshInterval`) | Menu of the feed → "Wie oft aktualisieren …" | 8 |
-| RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons (matching ported from qBittorrent), qBittorrent's own count from `rss/matchingArticles` after saving | 4 |
+| RSS auto-downloader: rules, episode filter, smart filter, preview of matching articles, clone, import/export | Page "RSS" → "Auto-Downloader": live preview with reasons; after saving, qBittorrent's own count (`rss/matchingArticles`) | 4 |
 | Category options: folder for unfinished downloads, share limits | "Weitere Optionen" when editing a category (`downloadPathEnabled`/`downloadPath`, `ratioLimit` … of `torrents/editCategory`) | 8 |
 | Start, stop, force start, remove all torrents of a category, tag or tracker; remove a tracker from all torrents | Context menu (phone: long press) of the entry in the sidebar | 8 |
 | Open magnet links with the WebUI | Settings → "Oberfläche" → "Einrichten"; same address as the stock WebUI (`#download=`) | 8 |
@@ -71,7 +75,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 | Global speed limits and alternative limits (turtle), schedule | Header (phone: the speeds below the title): speed button with a menu ("Langsamer Modus"), "Limits bearbeiten …" dialog with the schedule | 2 |
 | Connection status, external IP, DHT nodes, free disk space | Sidebar card; badge on the phone; a banner above every page while qBittorrent does not answer | 1 |
 | Schwarm's own: installable app (docs/spec.md: PWA) | `manifest.json` with relative start and scope, icons (`bun run icons`), `sw.js` from `sw/service-worker.js`: the page network first, hashed assets from the cache, never the API; only in a secure context | 7 |
-| Log (execution log, banned peers) | Settings → "Protokoll": messages (`log/main`, only what is new per poll) filtered by kind and text, newest first; tab "Gesperrte Peers" (`log/peers`) | 6 |
+| Log (execution log, banned peers) | Settings → "Protokoll": messages (`log/main`) filtered by kind and text, newest first; tab "Gesperrte Peers" (`log/peers`) | 6 |
 | Statistics | Page "Statistik": overall speed of the last minutes, all-time and session figures, disk cache and queue, tracker announces (`server_state` of `sync/maindata`), running time (`app/processInfo`) | 6 |
 | Torrent creator | Dialog "Torrent erstellen" from the app menu and Settings → "System": source path, trackers with tiers, private, start seeding; piece size, format (libtorrent 2) or alignment (1.2), web seeds, comment, source, save path; task list with progress, download of the .torrent, delete (`torrentcreator/*`) | 6 |
 | Cookies for downloads | Settings → "Cookies" (`app/cookies`, `app/setCookies`); without a date a cookie lasts the session | 6 |
@@ -81,7 +85,7 @@ Done: milestones 1–6. "7" marks what a comparison of the 5.3 API with the stoc
 
 | qBittorrent | Place in Schwarm | Milestone |
 |---|---|---|
-| Behaviour, downloads, connection, speed, BitTorrent, RSS, WebUI, advanced | Simple sections with plain texts for the common options: "Downloads" (folders, folder per category, incomplete folder, .torrent files), "Tempo" (limits, alternative limits, scheduler), "Seeding" (ratio/time limits, queue), "Verbindung", "Suche & RSS"; changes collect in a save bar and go out in one `app/setPreferences` | 5 |
+| Behaviour, downloads, connection, speed, BitTorrent, RSS, WebUI, advanced | Common options in plain words: "Downloads" (folders, folder per category, incomplete folder, .torrent files), "Tempo" (limits, alternative limits, scheduler), "Seeding" (ratio/time limits, queue), "Verbindung", "Suche & RSS"; a save bar sends all changes in one `app/setPreferences` | 5 |
 | Every option | "Alle Optionen": searchable (German, English, key) list from `src/lib/preferences/fields.ts`, a table covering all 242 keys of `app/preferences` / `app/setPreferences` in 5.3.0 (checked against `dev/qbt-preference-keys.json`) | 5 |
 | Network interface, listening port | Locked with a note when the interface looks like a VPN (`tun`, `wg`, …), "Trotzdem ändern" unlocks; interfaces and addresses from `app/networkInterfaceList` / `app/networkInterfaceAddressList` | 5 |
 | WebUI API key: generate, rotate, delete (`app/rotateAPIKey`, `app/deleteAPIKey`) | Settings → "System" and "Alle Optionen": shown masked, copy, each change after a confirmation | 7 |

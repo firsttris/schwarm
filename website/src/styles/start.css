@@ -1,0 +1,29 @@
+/* The pictures of the start page under "Light, dark, German, English" and of screenshots.md */
+.sl-markdown-content .shots > p,
+.sl-markdown-content .shots:has(> figure) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.sl-markdown-content .shots figure {
+  margin: 0;
+}
+
+.sl-markdown-content .shots figcaption {
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+
+.sl-markdown-content .shots img {
+  margin: 0;
+  border: 1px solid var(--dt-line);
+  border-radius: 0.5rem;
+}
+
+/* Phone pictures: narrow ones, centred */
+.sl-markdown-content .shots.phone > p,
+.sl-markdown-content .shots.phone:has(> figure) {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 14rem));
+  justify-content: center;
+}
